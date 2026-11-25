@@ -1123,8 +1123,8 @@ type SpecialFile = [kind: 'socket' | 'fifo' | 'unknown', destPath: string];
  * The walk under node_file.cc's CpSyncCopyDir and CpDirJob: copies the entries of the directory
  * srcRoot into the existing destRoot, including their quirks: errors are UVExceptions with syscall
  * 'cp', copied symlinks get absolute, resolved targets (unless verbatimSymlinks), an existing link is
- * replaced even without force. With preserveTimestamps, files and directories (destRoot too) get the
- * source's times, a directory's once its contents are in. A special file (socket, FIFO…) stops the
+ * replaced even without force. With preserveTimestamps, the files it copies and directories (destRoot
+ * too) get the source's times, a directory's once its contents are in. A special file (socket, FIFO…) stops the
  * walk and is returned when reportSpecial is set (CpDirJob: fs.cp rejects), and is skipped otherwise
  * (fs.cpSync).
  */
@@ -1210,10 +1210,11 @@ function copyTree(srcRoot: string, destRoot: string, o: CopyOptions, reportSpeci
           } catch (e) {
             throw uvError(e, 'cp', srcItem, destItem);
           }
+          // only a file it copies gets the source's times; one it leaves alone keeps its own
+          if (o.preserveTimestamps) copyUtimes(srcItem, destItem);
         } else if (o.errorOnExist) {
           throw cpError('ERR_FS_CP_EEXIST', `[ERR_FS_CP_EEXIST]: Target already exists: cp returned EEXIST (${destItem} already exists)`);
         }
-        if (o.preserveTimestamps) copyUtimes(srcItem, destItem);
       } else if (reportSpecial) {
         return [type === S_IFSOCK ? 'socket' : type === S_IFIFO ? 'fifo' : 'unknown', destItem];
       }

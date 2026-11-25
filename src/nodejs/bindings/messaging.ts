@@ -979,7 +979,34 @@ export class NodeMessagePort {
     this.#closing = true;
     if (this.#sibling) this.#sibling.#sibling = null;
     this.#sibling = null;
+    this.#takeInFlight();
     this.#finishClose();
+  }
+
+  /**
+   * Queues the messages the other end sent that haven't arrived on the native port, from the ring:
+   * a thread that ends right after postMessage can be reported gone (its native port closes, the
+   * kernel says the thread exited) before the browser delivers the message, which Node still
+   * delivers (a worker's last message comes before its 'exit').
+   */
+  #takeInFlight() {
+    const ring = this.#recvRing;
+    if (!ring || this.#shut) return;
+    let added = false;
+    for (let r = ring.peek(); r && r.payload; r = ring.peek()) {
+      ring.skip(r.size);
+      this.#consumed.add(r.seq);
+      let data: unknown;
+      try {
+        data = S.requireBuiltin('v8').deserialize(unspill(r.payload));
+      } catch (e) {
+        this.#emitError(e);
+        continue;
+      }
+      this.#queue.push({ [ENV]: 0, d: data } as Envelope);
+      added = true;
+    }
+    if (added && this.#started && !this.#stopped) this.#scheduleFlush();
   }
 
   #finishClose() {

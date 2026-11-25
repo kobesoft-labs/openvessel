@@ -148,7 +148,8 @@ export class ModuleWrap {
   constructor(url: string, context: unknown, sourceOrNames: string | string[], lineOffsetOrSteps?: number | (() => void), _columnOffset?: number, hostDefinedOption?: unknown) {
     this.#context = context;
     this.url = url;
-    this.id = String(nextId++);
+    // unique in the process: its worker threads share the pid the kernel keys sources by
+    this.id = `${S.init.tid}-${nextId++}`;
     byId.set(this.id, this);
     // like V8's ModuleWrap::New: the 6th argument is the id symbol when it is one (otherwise
     // cachedData), and every wrap gets an id symbol — vm.Module registers its callbacks under it
@@ -933,7 +934,7 @@ const evaluationStarted = new Map<string, () => void>();
 
 /** The module URL (file://…) for a URL the runtime served the module at, if it is one. */
 export function moduleUrlForServed(url: string): string | undefined {
-  const m = /\/__ov\/mw\/\d+\/(\d+)\.mjs$/.exec(url);
+  const m = /\/__ov\/mw\/\d+\/(\d+-\d+)\.mjs$/.exec(url);
   return m ? byId.get(m[1])?.url : undefined;
 }
 
