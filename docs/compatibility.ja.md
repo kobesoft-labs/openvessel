@@ -12,7 +12,7 @@ OpenVessel は Node.js 本体の JavaScript（`lib/`）をそのまま動かし�
 
 - 対象は、OpenVessel が対応するモジュール（fs、stream、buffer、events、child_process、process、worker_threads、
   crypto、WebCrypto、zlib、vm、timers、モジュールの読み込み、util、url、readline など）についての、Node.js 本体の
-  `test/parallel` のテストです。Node のバージョンも同じもの（v26.13.0）を使います。
+  `test/parallel` のテストです。Node のバージョンも同じもの（v26.13.1）を使います。
 - 本物の Node.js（Linux）で通るテストだけを数えます（`--baseline`）。
 - Node の公開された動作ではなく内部を確認するテストは対象外とし、実行しません。具体的には、
   `--expose-internals` が必要なもの、`internalBinding`/`process.binding` を呼ぶもの、V8 のフラグを設定するもの、
@@ -20,22 +20,22 @@ OpenVessel は Node.js 本体の JavaScript（`lib/`）をそのまま動かし�
 - ブラウザでは通せないテストは、理由とあわせて `test/node-compat/limits/*.json` に記載しています。
   目標はそれ以外のすべてのテストです。レポートには「通過 / 目標」を表示し、100% を目指します。
 
-結果（2026-11-03、Chrome 156）:
+結果（2026-11-25、Chrome 156）:
 
 | モジュール | 通過 | 目標 | 対象外（理由つき） |
 |---|---:|---:|---:|
-| fs | 234 | 234 | 4 |
+| fs | 246 | 246 | 4 |
 | stream | 219 | 219 | 1 |
 | crypto | 138 | 138 | 4 |
 | WebCrypto | 72 | 72 | 0 |
 | worker_threads | 121 | 121 | 13 |
-| child_process | 101 | 101 | 4 |
+| child_process | 100 | 101 | 4 |
 | vm | 83 | 83 | 13 |
-| process | 74 | 74 | 4 |
-| zlib | 78 | 78 | 0 |
+| process | 74 | 74 | 3 |
+| zlib | 79 | 79 | 0 |
 | buffer | 65 | 65 | 1 |
 | timers | 47 | 47 | 0 |
-| module, require | 51 | 51 | 0 |
+| module, require | 52 | 52 | 0 |
 | events, event-emitter | 33 | 33 | 0 |
 | stream2, stream3, readable | 36 | 36 | 0 |
 | url, whatwg-url | 39 | 39 | 0 |
@@ -49,17 +49,19 @@ OpenVessel は Node.js 本体の JavaScript（`lib/`）をそのまま動かし�
 | os | 6 | 6 | 0 |
 | querystring | 4 | 4 | 0 |
 | string_decoder | 4 | 4 | 0 |
-| **合計** | **1516** | **1516 (100%)** | **47** |
+| **合計** | **1529** | **1530 (99.9%)** | **46** |
 
-比較のため、Node v22.23.4 の移植版は同じマシンで、その版のテスト 1284 本の目標のうち 1272 本を通しました。そこで通っていたテストのうち v26.13.0 のテストにも残っているものは、すべて通ります。
+通らない目標の 1 本 `test-child-process-advanced-serialization-largebuffer.js` は、単独なら（約 20 秒で）通りますが、全体を実行すると 30 秒の制限を超えます。8 MB の `Uint8Array` 2 つに対する `assert.deepStrictEqual` が、インデックス以外の自身のプロパティを列挙するためで、JavaScript ではそのためにすべてのインデックスを先に列挙することになります（Node の C++ はそれを飛ばします）。
 
-対象外にした 47 本の内訳は次のとおりです（テストごとの理由は `test/node-compat/limits/` の各ファイルにあります。そこにある macOS 専用の 2 本は Linux ではテスト側でスキップされるので、数に入りません）。
+目標の本数が 2026-11-03（1516 本）より多いのは、基準（スイートを実行したマシンでの本物の Node.js 26.13.1）がそこで通すテストが多いためです。比較のため、Node v22.23.4 の移植版は、その版のテスト 1284 本の目標のうち 1272 本を通しました。そこで通っていたテストのうち v26.13.1 のテストにも残っているものは、すべて通ります。
+
+対象外にした 46 本の内訳は次のとおりです（テストごとの理由は `test/node-compat/limits/` の各ファイルにあります。そこにある macOS 専用の 2 本は Linux ではテスト側でスキップされるので、数に入りません）。
 
 | 理由 | 本数 |
 |---|---:|
 | 実行中の JavaScript を止める（`vm` の `timeout`・`breakOnSigint`）、または専用のマイクロタスクキューを持つコンテキスト（`microtaskMode`） | 9 |
 | inspector、ヒープスナップショット、スレッドごとのヒープ上限 | 7 |
-| ブラウザの制約ではなく未実装: `--process-timeout`（Node 26 で追加、3）、`SO_REUSEPORT`（2）、子プロセスへの `net.BoundSocket` の受け渡し（1）、実験的なグローバルの `Worker`（1） | 7 |
+| ブラウザの制約ではなく未実装: `--process-timeout`（Node 26 で追加、2。もう 1 本はこのマシンの本物の Node.js でも失敗するので数えない）、`SO_REUSEPORT`（2）、子プロセスへの `net.BoundSocket` の受け渡し（1）、実験的なグローバルの `Worker`（1） | 6 |
 | `vm` のコンテキストのグローバル: 専用の組み込みオブジェクト（別の V8 realm）や、`with` のスコープでは作れない strict モードと `let` の検査 | 6 |
 | HTTP/2。ブラウザの制約ではなく未実装です（nghttp2 を使う `node_http2.cc` の移植は、それだけで大きな作業になります） | 4 |
 | 下に OS がない: 別のプログラム（`python3`）、`RLIMIT_FSIZE`、実行中のタイムゾーン変更、UDP | 4 |
@@ -79,7 +81,7 @@ OpenVessel は Node.js 本体の JavaScript（`lib/`）をそのまま動かし�
 移植版ランタイム（デフォルト）は、現行の Firefox で動きます。起動、シェル、`node`
 （CommonJS、ES モジュール、TypeScript、`worker_threads`、`child_process`、zlib、crypto）、`npm install`、
 `npx`、プレビューでの HTTP サーバー、Astro のビルド、WebSocket でホットリロードする `astro dev` を
-確認しています。Node 本体のテストは、Chrome で通る 1516 本のうち 1484 本が通ります（2026-11-03、
+確認しています。Node 本体のテストは、Chrome で通る 1516 本のうち 1484 本が通ります（2026-11-03、v26.13.0 で計測。
 Playwright の Firefox 157）。残りが通らない理由は次のとおりです。
 
 - エラーメッセージが V8 ではなく SpiderMonkey のものになります（`Cannot convert a Symbol value to a string`
@@ -182,8 +184,8 @@ WebAssembly にコンパイルできますが、Node 用のバインディング
 ## Astro のサイト集
 
 `corpus/` には、実在する Astro のサイトを 147 本（Astro 5・6・7 の公式サンプルと、よく使われているコミュニティの
-テーマ）収録しています。`node corpus/run.mjs` で、それぞれに対して install と build を実行します。2026-11-03（Node.js v26.13.0、Chrome 156）の結果は
-127 本がビルドできました。Tailwind CSS を 4.3.4 ではなく 4.3.3 にすると（下の表の該当行）131 本で、Node.js v22.23.4 のときと同じです。
+テーマ）収録しています。`node corpus/run.mjs` で、それぞれに対して install と build を実行します。2026-11-25（Node.js v26.13.1、Chrome 156）の結果は
+131 本がビルドできました。2026-11-03 に失敗していた Tailwind CSS 4 のサイト 4 本もビルドできます。4.3.4 の WebAssembly 版は読み込みの途中で止まりましたが（本物の Node.js 26 でも同じ）、Tailwind CSS 4.3.5（2026-11-06）で直りました。
 
 ビルドできないサイトとその理由は次のとおりです。
 
@@ -193,8 +195,6 @@ WebAssembly にコンパイルできますが、Node 用のバインディング
 | workerd が必要（Cloudflare のアダプター） | webrating/starfolio・CuteLeaf/Firefly |
 | ヘッドレスブラウザで図を描画する | huangmingche/astro-theme-aither |
 | 互換パッケージがまだないネイティブ専用の依存（Typst） | LemonAdorable/astro-theme-iris |
-| リポジトリに含まれていない準備が必要（環境変数、生成ファイル、コメントサービスの設定） | SolitudeRA/Solitude-Interface・unfolding-io/nebulix・vic/awesome-gh-repos・Liksium/astro-theme-sora・louisescher/spectre |
-| Tailwind CSS 4.3.4（2026-11-02 公開）: WebAssembly 版（`@tailwindcss/oxide-wasm32-wasi`）が読み込みの途中で止まる。本物の Node.js 26 でも同じです。lockfile のないサイトなので、この版が入ります。`tailwindcss` と `@tailwindcss/vite` を 4.3.3 にするとビルドできます | Astro 5・6・7 の公式サンプル with-tailwindcss・RATIU5/zaggonaut |
-| 調査中 | izmttk/astro-mecure（プリレンダリング中の CommonJS の依存の名前付き export） |
+| リポジトリに含まれていない準備が必要（環境変数、生成ファイル、コメントサービスの設定、記事の日付を取る Git の完全なチェックアウト） | SolitudeRA/Solitude-Interface・unfolding-io/nebulix・vic/awesome-gh-repos・Liksium/astro-theme-sora・louisescher/spectre・izmttk/astro-mecure（`git log` を実行する。以前はその手前の、`react-use` の CommonJS 版からの名前付き import で失敗していたが、merve の移植で直った） |
 
 <!-- corpus: updated with each full run -->

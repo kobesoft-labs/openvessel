@@ -13,7 +13,7 @@
 |---|---|---|
 | Worker のスクリプト | `dist/runtime/node-process.js` | `dist/runtime/process.js` |
 | ソース | `src/nodejs/`（エントリは `src/nodejs/boot.ts`） | `src/node/`（エントリは `src/node/worker.ts`） |
-| 実行されるもの | Node.js v26.13.0 の `lib/` そのもの（`dist/runtime/nodelib.js` にバンドル）。C++ 側（`internalBinding()`）を TypeScript で実装し直している（[バインディング](bindings.ja.md) を参照） | 独自に実装した Node 互換のモジュール（`fs.ts`・`http.ts`・`module.ts` など） |
+| 実行されるもの | Node.js v26.13.1 の `lib/` そのもの（`dist/runtime/nodelib.js` にバンドル）。C++ 側（`internalBinding()`）を TypeScript で実装し直している（[バインディング](bindings.ja.md) を参照） | 独自に実装した Node 互換のモジュール（`fs.ts`・`http.ts`・`module.ts` など） |
 | コマンドライン | Node のオプションテーブルとパーサー（`src/nodejs/options.ts`）。未知のオプションはエラー | 独自の小さなパーサー。未知のオプションは無視 |
 | TypeScript | Node 自身の型除去（amaro） | sucrase の `typescript` 変換（enum なども通る） |
 | ES モジュール | `module_wrap` バインディング。`/__ov/mw/<pid>/<id>.mjs` で配信 | カーネルの ESM 配信（`/__ov/esm/…`・`/__ov/builtin/…`） |
@@ -67,7 +67,7 @@ Worker はほかに次のメッセージを受け付けます。`{ t: 'ping', id
 
 `src/nodejs/boot.ts` の `boot()` は、C++ の `node::CreateEnvironment` と `node::StartExecution` に相当する処理を行います。
 
-1. init メッセージを保存し、システムコールのチャネルを接続します。メインスレッドの場合は、`--env-file` のファイルを読み込んでコマンドラインを解析します。コマンドラインが不正なら、エラーを 1 件ずつ `<argv0>: <エラー>` の形で出力し、終了コード 9 で終了します。`--version`／`-v` は `v26.13.0` を、`--v8-options` は V8 のオプション一覧を出力し、ほかに何も読み込まずに 0 で終了します。`Error.stackTraceLimit` を `--stack-trace-limit` の値（既定は 10）に設定します。
+1. init メッセージを保存し、システムコールのチャネルを接続します。メインスレッドの場合は、`--env-file` のファイルを読み込んでコマンドラインを解析します。コマンドラインが不正なら、エラーを 1 件ずつ `<argv0>: <エラー>` の形で出力し、終了コード 9 で終了します。`--version`／`-v` は `v26.13.1` を、`--v8-options` は V8 のオプション一覧を出力し、ほかに何も読み込まずに 0 で終了します。`Error.stackTraceLimit` を `--stack-trace-limit` の値（既定は 10）に設定します。
 2. Worker の `unhandledrejection`・`rejectionhandled`・`error` のイベントリスナーを登録します。
 3. グローバルの `Proxy` を、ターゲットとハンドラを記録するものに置き換えます（`util.types.isProxy` と `util.inspect(…, { showProxy: true })` を動かすため）。また、Map／Set のイテレーターを作るメソッドをラップします（`util.types.isMapIterator` とイテレーターのプレビューを動かすため）。どちらも Node の primordials がこれらを取り込む前に行います。
 4. コンテキストごとのスクリプト `internal/per_context/primordials`・`internal/per_context/domexception`・`internal/per_context/messageport` を実行します。
@@ -265,7 +265,7 @@ Node 26 では `--experimental-webstorage` が既定で有効なので、`localS
 
 | API | OpenVessel での値 |
 |---|---|
-| `process.version`・`process.versions` | `v26.13.0` と、本物の Node 26.13.0 のビルドの各コンポーネントのバージョン（`v8` は `14.6.202.34-node.40`、`openssl` は `3.5.9`、`undici` は `8.12.2` など）。これは Node のビルドのバージョンで、OpenVessel の実装のバージョンではない。`fetch` は undici ではなく OpenVessel 独自の実装（[fetch](#fetch-と-web-のクラス) を参照） |
+| `process.version`・`process.versions` | `v26.13.1` と、本物の Node 26.13.1 のビルドの各コンポーネントのバージョン（`v8` は `14.6.202.34-node.40`、`openssl` は `3.5.9`、`undici` は `8.12.4` など）。これは Node のビルドのバージョンで、OpenVessel の実装のバージョンではない。`fetch` は undici ではなく OpenVessel 独自の実装（[fetch](#fetch-と-web-のクラス) を参照） |
 | `process.release`・`process.features`・`process.config` | 本物のビルドのもの（`release.lts` は `Lithium`、`features.typescript` は `strip`） |
 | `process.platform`・`process.arch` | `linux`・`x64` |
 | `process.execPath` | `/usr/bin/node` |
@@ -333,7 +333,7 @@ Node 26 では `--experimental-webstorage` が既定で有効なので、`localS
 
 ### キャッチされない例外
 
-コールバックから漏れた例外は `process._fatalException` に渡します（Node の `TriggerUncaughtException`）。処理されなかった場合は、エラーを fd 2 に出力し、`exit` ハンドラが設定した終了コード、または 1 でプロセスを終了します。出力の形式は Node と同じで、エラーの最初のフレームがソースを読めるファイルまたは組み込みモジュールの場合はソースの行とキャレット、次にスタック（Node の `enhanceStackForFatalException` を通したもの）、最後に `Node.js v26.13.0` を出力します。エラーでない値が投げられた場合は、``Uncaught <inspect(value)>`` に続けて ``(Use `node --trace-uncaught ...` to show where the exception was thrown)`` を出力します。Worker 自身の `error` イベントで報告されたエラーも同じように扱います。
+コールバックから漏れた例外は `process._fatalException` に渡します（Node の `TriggerUncaughtException`）。処理されなかった場合は、エラーを fd 2 に出力し、`exit` ハンドラが設定した終了コード、または 1 でプロセスを終了します。出力の形式は Node と同じで、エラーの最初のフレームがソースを読めるファイルまたは組み込みモジュールの場合はソースの行とキャレット、次にスタック（Node の `enhanceStackForFatalException` を通したもの）、最後に `Node.js v26.13.1` を出力します。エラーでない値が投げられた場合は、``Uncaught <inspect(value)>`` に続けて ``(Use `node --trace-uncaught ...` to show where the exception was thrown)`` を出力します。Worker 自身の `error` イベントで報告されたエラーも同じように扱います。
 
 ### 未処理の Promise の reject
 
@@ -356,8 +356,8 @@ ES モジュールはブラウザの本物のモジュールで、ブラウザ�
 1. Node の ESM ローダーがソースを解決して読み込み、`ModuleWrap` を作成します。バインディングは `es-module-lexer` でソースを走査し、静的な import と再 export、`import.meta`、`import()` を見つけます。
 2. lib がグラフをリンクするとき、ソース内の静的な指定子を、リンク先の `ModuleWrap` の URL に書き換えます。import 属性（`with { type: 'json' }`）は配信するソースから削除します（lib がすでに検証済みで、リンク先は常に JavaScript として配信するため）。
 3. `import.meta` は `globalThis.__ovImportMeta(<id>)` に置き換わり、初めて使われたときにオブジェクトを作ります（[import.meta](#importmeta) を参照）。`import(` は `globalThis.__ovDynamicImport.bind(null, <id>)(` に置き換わり、Node の `importModuleDynamically` コールバックを呼びます。
-4. 評価時に、グラフ内のすべてのモジュールをカーネルに登録します（`esmRegister` システムコール）。ランタイムの Service Worker がそれらを `/__ov/mw/<pid>/<id>.mjs` で配信し、ルートモジュールの評価はその URL に対するネイティブの `import()` で行います。そのため、リンク、循環参照、ライブバインディング、トップレベル `await` はブラウザの実装がそのまま使われます。プロセスが終了すると、カーネルはそのプロセスのモジュールを破棄します。
-5. 組み込みモジュール、CommonJS モジュール、JSON モジュールは、生成した「合成」モジュールとしてブラウザに渡します。エクスポート名ごとに `var` を 1 つ宣言してエクスポートし、バインディングの `setExport()` で値を設定します。CommonJS モジュールの名前付き export は `internalBinding('cjs_lexer')` が探します。Node 26 は C++ の merve を使いますが、ここでは `cjs-module-lexer` を使います。
+4. 評価時に、グラフ内のすべてのモジュールをカーネルに登録します（`esmRegister` システムコール）。ランタイムの Service Worker がそれらを `/__ov/mw/<pid>/<id>.mjs`（`<id>` はカーネルのスレッド ID とカウンターの `<tid>-<n>`。プロセスの Worker スレッドは同じ pid を使うため）で配信し、ルートモジュールの評価はその URL に対するネイティブの `import()` で行います。そのため、リンク、循環参照、ライブバインディング、トップレベル `await` はブラウザの実装がそのまま使われます。プロセスが終了すると、カーネルはそのプロセスのモジュールを破棄します。
+5. 組み込みモジュール、CommonJS モジュール、JSON モジュールは、生成した「合成」モジュールとしてブラウザに渡します。エクスポート名ごとに `var` を 1 つ宣言してエクスポートし、バインディングの `setExport()` で値を設定します。CommonJS モジュールの名前付き export は `internalBinding('cjs_lexer')` が探します。これは Node 26 が使う C++ の merve を移植したもの（`src/shared/cjs-lexer.ts`）なので、Node と同じ名前を import できます。
 
 Node 26 が V8 で有効にしている import のフェーズ（`--js-source-phase-imports`）は、書き換えの段階で処理します。`import source x from '…'` は、リンク先のモジュールのソースオブジェクト（WebAssembly のモジュールなら `WebAssembly.Module`）を束縛する定数に置き換えます。`import defer * as ns from '…'` は通常の import に置き換えるので、遅延するはずのモジュールもグラフのほかのモジュールと一緒にすぐ評価されます。
 
@@ -416,7 +416,7 @@ console.log((await import('virtual:x')).default); // 7
 
 ## fetch と Web のクラス
 
-Node の `fetch`・`Headers`・`Request`・`Response`・`FormData`・`WebSocket`・`EventSource`・`MessageEvent` は `internal/deps/undici` から提供されますが、これは差し替えにより `globalThis.__ovUndici`（`src/nodejs/fetch.ts`）になります。undici は TCP ソケットの上で HTTP を話しますが、ブラウザは外部へのソケットを開けないためです。`process.versions.undici` は Node 26.13.0 が同梱する undici のバージョン（8.12.2）を返しますが、OpenVessel の `fetch` は独自の実装です。
+Node の `fetch`・`Headers`・`Request`・`Response`・`FormData`・`WebSocket`・`EventSource`・`MessageEvent` は `internal/deps/undici` から提供されますが、これは差し替えにより `globalThis.__ovUndici`（`src/nodejs/fetch.ts`）になります。undici は TCP ソケットの上で HTTP を話しますが、ブラウザは外部へのソケットを開けないためです。`process.versions.undici` は Node 26.13.1 が同梱する undici のバージョン（8.12.4）を返しますが、OpenVessel の `fetch` は独自の実装です。
 
 ### ルーティング
 

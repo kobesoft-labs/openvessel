@@ -13,7 +13,7 @@ The measurement is done by `test/node-compat/run.mjs`:
 
 - The tests are Node.js's own `test/parallel` files for the modules OpenVessel targets (fs, stream,
   buffer, events, child_process, process, worker_threads, crypto, zlib, vm, timers, module loading,
-  util, url, readline, WebCrypto, …), from the same Node version (v26.13.0).
+  util, url, readline, WebCrypto, …), from the same Node version (v26.13.1).
 - A test counts only if it passes on real Node.js on Linux (`--baseline`).
 - Tests that exercise Node's internals rather than its public behaviour are out of scope and are not run.
   These are tests that need `--expose-internals`, call `internalBinding`/`process.binding`, set V8 flags,
@@ -22,22 +22,22 @@ The measurement is done by `test/node-compat/run.mjs`:
 - Tests that can't pass in a browser are listed with the reason in `test/node-compat/limits/*.json`.
   The target is every other test. The report shows `pass / target`, and the goal is 100%.
 
-Result (2026-11-03, Chrome 156):
+Result (2026-11-25, Chrome 156):
 
 | Module | Pass | Target | Listed as limits |
 |---|---:|---:|---:|
-| fs | 234 | 234 | 4 |
+| fs | 246 | 246 | 4 |
 | stream | 219 | 219 | 1 |
 | crypto | 138 | 138 | 4 |
 | WebCrypto | 72 | 72 | 0 |
 | worker_threads | 121 | 121 | 13 |
-| child_process | 101 | 101 | 4 |
+| child_process | 100 | 101 | 4 |
 | vm | 83 | 83 | 13 |
-| process | 74 | 74 | 4 |
-| zlib | 78 | 78 | 0 |
+| process | 74 | 74 | 3 |
+| zlib | 79 | 79 | 0 |
 | buffer | 65 | 65 | 1 |
 | timers | 47 | 47 | 0 |
-| module, require | 51 | 51 | 0 |
+| module, require | 52 | 52 | 0 |
 | events, event-emitter | 33 | 33 | 0 |
 | stream2, stream3, readable | 36 | 36 | 0 |
 | url, whatwg-url | 39 | 39 | 0 |
@@ -51,12 +51,18 @@ Result (2026-11-03, Chrome 156):
 | os | 6 | 6 | 0 |
 | querystring | 4 | 4 | 0 |
 | string_decoder | 4 | 4 | 0 |
-| **All** | **1516** | **1516 (100%)** | **47** |
+| **All** | **1529** | **1530 (99.9%)** | **46** |
 
-For comparison, the Node v22.23.4 port passed 1272 of the 1284 targets of its own test suite on the same
-machine; every one of those tests that is still in the v26.13.0 suite passes.
+The one target that doesn't pass, `test-child-process-advanced-serialization-largebuffer.js`, passes on its
+own (in about 20 s) and runs out of the 30 s budget when the whole suite runs: `assert.deepStrictEqual` on
+two 8 MB `Uint8Array`s lists their own non-index properties, which in JavaScript means listing every index
+first (Node's C++ skips them).
 
-The 47 tests listed as limits break down by reason as follows (each file in `test/node-compat/limits/`
+The targets are larger than on 2026-11-03 (1516) because the baseline, real Node.js 26.13.1 on the machine
+that ran the suite, passes more tests there. For comparison, the Node v22.23.4 port passed 1272 of the 1284
+targets of its own test suite; every one of those tests that is still in the v26.13.1 suite passes.
+
+The 46 tests listed as limits break down by reason as follows (each file in `test/node-compat/limits/`
 gives the reason per test; the two macOS-only tests there skip themselves on Linux, so they are not
 counted):
 
@@ -64,7 +70,7 @@ counted):
 |---|---:|
 | Stopping JavaScript while it runs (`vm` `timeout`, `breakOnSigint`) or a context with its own microtask queue (`microtaskMode`) | 9 |
 | The inspector, heap snapshots or per-thread heap limits | 7 |
-| Not implemented yet, and not a browser limit: `--process-timeout` (new in Node 26, 3), `SO_REUSEPORT` (2), sending a `net.BoundSocket` to a child (1), the experimental global `Worker` (1) | 7 |
+| Not implemented yet, and not a browser limit: `--process-timeout` (new in Node 26, 2; a third test fails on real Node.js on this machine too, so it isn't counted), `SO_REUSEPORT` (2), sending a `net.BoundSocket` to a child (1), the experimental global `Worker` (1) | 6 |
 | A `vm` context's global semantics: its own built-ins (a separate V8 realm), or strict-mode and `let` checks that a `with` scope can't make | 6 |
 | HTTP/2: not implemented, and not a browser limit (porting `node_http2.cc` over nghttp2 is a large project of its own) | 4 |
 | No OS underneath: another program (`python3`), `RLIMIT_FSIZE`, changing the time zone at run time, UDP | 4 |
@@ -84,7 +90,7 @@ The table is written to `test/node-compat/results/port/REPORT.md`.
 The ported runtime (the default) works in the current Firefox release. This covers booting, the shell,
 `node` (CommonJS, ES modules, TypeScript, `worker_threads`, `child_process`, zlib, crypto), `npm install`,
 `npx`, an HTTP server in the preview, and Astro builds and `astro dev` with hot reload over WebSocket.
-Of Node's own tests, 1484 of the 1516 that pass in Chrome also pass in Firefox (2026-11-03, Playwright's
+Of Node's own tests, 1484 of the 1516 that pass in Chrome also pass in Firefox (2026-11-03, on v26.13.0, Playwright's
 Firefox 157). The rest fail for these reasons:
 
 - Error messages come from SpiderMonkey instead of V8 (`can't convert symbol to string` instead of
@@ -191,8 +197,9 @@ compiles to WebAssembly, but the Node binding has no WASI build yet).
 ## Astro site corpus
 
 `corpus/` holds 147 real Astro sites (official examples and popular community themes for Astro 5,
-6 and 7). `node corpus/run.mjs` runs `install` and `build` for each. On 2026-11-03 (Node.js v26.13.0, Chrome 156),
-127 of them build; with Tailwind CSS 4.3.3 instead of 4.3.4 (first row below), 131, as on Node.js v22.23.4.
+6 and 7). `node corpus/run.mjs` runs `install` and `build` for each. On 2026-11-25 (Node.js v26.13.1, Chrome 156),
+131 of them build. The four Tailwind CSS 4 sites that failed on 2026-11-03 build again: Tailwind CSS 4.3.5
+(2026-11-06) fixed the WebAssembly build of 4.3.4, which hung while it loaded, in real Node.js 26 as well.
 
 These sites don't build, for the reasons given:
 
@@ -202,8 +209,6 @@ These sites don't build, for the reasons given:
 | Needs workerd (Cloudflare adapter) | webrating/starfolio, CuteLeaf/Firefly |
 | Renders diagrams with a headless browser | huangmingche/astro-theme-aither |
 | Native-only dependency without a compat package yet (Typst) | LemonAdorable/astro-theme-iris |
-| The site needs setup the repository doesn't include (env variables, generated files, comment-service config) | SolitudeRA/Solitude-Interface, unfolding-io/nebulix, vic/awesome-gh-repos, Liksium/astro-theme-sora, louisescher/spectre |
-| Tailwind CSS 4.3.4 (published 2026-11-02): its WebAssembly build (`@tailwindcss/oxide-wasm32-wasi`) hangs while it loads, in real Node.js 26 as well; the sites have no lockfile, so they get it. With `tailwindcss` and `@tailwindcss/vite` at 4.3.3 they build | astro-5/6/7 examples with-tailwindcss, RATIU5/zaggonaut |
-| Under investigation | izmttk/astro-mecure (a CommonJS dependency's named exports during prerendering) |
+| The site needs setup the repository doesn't include (env variables, generated files, comment-service config, a full Git checkout for the post dates) | SolitudeRA/Solitude-Interface, unfolding-io/nebulix, vic/awesome-gh-repos, Liksium/astro-theme-sora, louisescher/spectre, izmttk/astro-mecure (runs `git log`; before the merve port it failed earlier, on a named import from the CommonJS build of `react-use`) |
 
 <!-- corpus: updated with each full run -->

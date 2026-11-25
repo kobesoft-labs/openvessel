@@ -188,7 +188,7 @@ the last column (P = ported, L = legacy).
 |---|---|---|---|
 | `resolve` | `kind` (`esm`/`cjs`), `spec`, `from`, `conditions`, `exts`, `paths` | resolved path or resolution record | L |
 | `moduleFormat` | `p` | `module`, `commonjs`, `json`, `wasm`, `addon`, `module-typescript`, `commonjs-typescript` or `null` | L |
-| `esmRegister` | `id`, `source` | `null`: the source is served at `/__ov/mw/<pid>/<id>.mjs` until the process exits | P |
+| `esmRegister` | `id` (`<tid>-<n>`, unique in the process), `source` | `null`: the source is served at `/__ov/mw/<pid>/<id>.mjs` until the process exits | P |
 
 Resolution conditions: `import`, `node`, `module-sync`, `default` for ESM and `require`, `node`,
 `module-sync`, `default` for CommonJS, plus any `conditions` passed (`--conditions`).
@@ -481,7 +481,7 @@ How a file is turned into a module, by format:
 |---|---|
 | `module` (`.mjs`, `"type": "module"`, or detected ES syntax) | the source with import specifiers rewritten to the URLs above, `import.meta` → `globalThis.__ov.meta(<file URL>)`, `import()` → `globalThis.__ov.dimport(…)`, import attributes removed, a `#!` line commented out, and `//# sourceURL=file://…` appended |
 | `module-typescript` (`.mts`, `.ts` outside `"type": "commonjs"`) | types stripped with sucrase, then as `module` |
-| `commonjs`, `commonjs-typescript` | a facade: `default` = `module.exports` from `globalThis.__ov.requireForImport(file)`, plus named exports found by cjs-module-lexer (re-exports followed up to 8 levels) |
+| `commonjs`, `commonjs-typescript` | a facade: `default` = `module.exports` from `globalThis.__ov.requireForImport(file)`, plus named exports found as Node 26 finds them (merve, `src/shared/cjs-lexer.ts`; re-exports followed up to 8 levels) |
 | `json` (or `?ov-json`, set for `with { type: 'json' }`) | `export default JSON.parse(…)` |
 | `addon` (`.node`) | error `ERR_DLOPEN_FAILED` |
 | `wasm` | error `ERR_UNKNOWN_FILE_EXTENSION` |

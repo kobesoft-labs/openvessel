@@ -292,7 +292,7 @@ WebSocket を中断します。
 | 15 秒以内にカーネルとのチャネルが得られない | ステータス 200、`text/javascript`、`throw new Error("OpenVessel kernel is not connected");` |
 
 `/__ov/esm/` では、カーネルが形式ごとに次のように変換します。JSON は `export default JSON.parse(…)` にします（クエリパラメーター `ov-json`
-でも強制できます）。CommonJS は、`globalThis.__ov.requireForImport()` のファサードにし、`cjs-module-lexer` で見つけた名前付き export を付けます。
+でも強制できます）。CommonJS は、`globalThis.__ov.requireForImport()` のファサードにし、Node 26 と同じ方法（merve。`src/shared/cjs-lexer.ts`）で見つけた名前付き export を付けます。
 ES モジュールは、指定子を `/__ov/esm/…`・`/__ov/builtin/…` の URL に書き換え、`import.meta`・`import()` を
 `globalThis.__ov` 経由にしたソースにします。TypeScript の ES モジュールは、先に sucrase で型を除去します。結果は inode・mtime・
 サイズをキーにキャッシュします（4000 エントリーを超えるとキャッシュをクリアします）。登録された `/__ov/mw/` のソースは、そのプロセスが終了すると破棄します。

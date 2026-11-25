@@ -182,7 +182,7 @@ node のスレッドは、`SharedArrayBuffer` のチャネルを通してカー�
 |---|---|---|---|
 | `resolve` | `kind`（`esm`/`cjs`）・`spec`・`from`・`conditions`・`exts`・`paths` | 解決したパス、または解決結果のレコード | L |
 | `moduleFormat` | `p` | `module`・`commonjs`・`json`・`wasm`・`addon`・`module-typescript`・`commonjs-typescript` または `null` | L |
-| `esmRegister` | `id`・`source` | `null`。プロセスが終了するまで、そのソースを `/__ov/mw/<pid>/<id>.mjs` で配信する | P |
+| `esmRegister` | `id`（`<tid>-<n>`。プロセスの中で一意）・`source` | `null`。プロセスが終了するまで、そのソースを `/__ov/mw/<pid>/<id>.mjs` で配信する | P |
 
 解決に使う条件は、ESM では `import`・`node`・`module-sync`・`default`、CommonJS では `require`・`node`・`module-sync`・`default` で、
 これに渡された `conditions`（`--conditions`）を加えます。
@@ -463,7 +463,7 @@ OpenVessel 内のプロセス同士の場合も、TLS 接続の両端が `tlsHel
 |---|---|
 | `module`（`.mjs`・`"type": "module"`・ES の構文と判定したもの） | import の指定子を上記の URL に書き換え、`import.meta` → `globalThis.__ov.meta(<ファイルの URL>)`、`import()` → `globalThis.__ov.dimport(…)`、import 属性を削除し、`#!` の行をコメントアウトし、末尾に `//# sourceURL=file://…` を追加したソース |
 | `module-typescript`（`.mts`、`"type": "commonjs"` の外の `.ts`） | sucrase で型を除去したあと、`module` と同じ処理 |
-| `commonjs`・`commonjs-typescript` | ファサードモジュール: `default` = `globalThis.__ov.requireForImport(file)` の `module.exports`。cjs-module-lexer で検出した名前付き export も加える（再 export は 8 階層までたどる） |
+| `commonjs`・`commonjs-typescript` | ファサードモジュール: `default` = `globalThis.__ov.requireForImport(file)` の `module.exports`。Node 26 と同じ方法（merve。`src/shared/cjs-lexer.ts`）で見つけた名前付き export も加える（再 export は 8 階層までたどる） |
 | `json`（または `with { type: 'json' }` のときに付く `?ov-json`） | `export default JSON.parse(…)` |
 | `addon`（`.node`） | エラー `ERR_DLOPEN_FAILED` |
 | `wasm` | エラー `ERR_UNKNOWN_FILE_EXTENSION` |

@@ -17,7 +17,7 @@ contains two different scripts for that Worker:
 |---|---|---|
 | Worker script | `dist/runtime/node-process.js` | `dist/runtime/process.js` |
 | Source | `src/nodejs/` (entry `src/nodejs/boot.ts`) | `src/node/` (entry `src/node/worker.ts`) |
-| What runs | Node.js v26.13.0's own `lib/` (bundled in `dist/runtime/nodelib.js`); the C++ half (`internalBinding()`) is re-implemented in TypeScript (see [Bindings](bindings.md)) | hand-written Node-compatible modules (`fs.ts`, `http.ts`, `module.ts`, …) |
+| What runs | Node.js v26.13.1's own `lib/` (bundled in `dist/runtime/nodelib.js`); the C++ half (`internalBinding()`) is re-implemented in TypeScript (see [Bindings](bindings.md)) | hand-written Node-compatible modules (`fs.ts`, `http.ts`, `module.ts`, …) |
 | Command line | Node's option table and parser (`src/nodejs/options.ts`); unknown options are errors | a small hand-written parser; unknown options are ignored |
 | TypeScript | Node's own type stripping (amaro) | sucrase's `typescript` transform (enums etc. are accepted) |
 | ES modules | `module_wrap` binding, served at `/__ov/mw/<pid>/<id>.mjs` | the kernel's ESM service at `/__ov/esm/…` and `/__ov/builtin/…` |
@@ -86,7 +86,7 @@ registered by a binding (`child-exit`, `signal`, `fd-data`, `fd-writable`, `tcp-
 
 1. Records the init message, connects the system-call channel, and (main thread only) reads the
    `--env-file` files and parses the command line. An invalid command line prints each error as
-   `<argv0>: <error>` and exits with code 9. `--version`/`-v` prints `v26.13.0` and `--v8-options` prints
+   `<argv0>: <error>` and exits with code 9. `--version`/`-v` prints `v26.13.1` and `--v8-options` prints
    V8's option list, then exit with 0 before anything else is loaded. `Error.stackTraceLimit` is set from
    `--stack-trace-limit` (10 by default).
 2. Installs listeners for the Worker's `unhandledrejection`, `rejectionhandled` and `error` events.
@@ -386,7 +386,7 @@ rewritten on every change. `--no-experimental-webstorage` removes both globals.
 
 | API | Value in OpenVessel |
 |---|---|
-| `process.version`, `process.versions` | `v26.13.0` and every component version of the real Node 26.13.0 build (`v8` `14.6.202.34-node.40`, `openssl` `3.5.9`, `undici` `8.12.2`, …). The versions describe Node's build, not OpenVessel's implementation: `fetch` is OpenVessel's own (see [fetch](#fetch-and-the-web-classes)), not undici |
+| `process.version`, `process.versions` | `v26.13.1` and every component version of the real Node 26.13.1 build (`v8` `14.6.202.34-node.40`, `openssl` `3.5.9`, `undici` `8.12.4`, …). The versions describe Node's build, not OpenVessel's implementation: `fetch` is OpenVessel's own (see [fetch](#fetch-and-the-web-classes)), not undici |
 | `process.release`, `process.features`, `process.config` | those of the real build (`release.lts` `Lithium`, `features.typescript` `strip`) |
 | `process.platform`, `process.arch` | `linux`, `x64` |
 | `process.execPath` | `/usr/bin/node` |
@@ -481,7 +481,7 @@ An exception escaping a callback goes to `process._fatalException` (Node's `Trig
 If it is not handled, the error is printed to fd 2 and the process exits with the exit code an `exit`
 handler set, or 1. The printout is Node's: the source line with a caret (when the error's first frame is a
 file or a builtin whose source can be read), the stack (after Node's `enhanceStackForFatalException`), and
-`Node.js v26.13.0`. A thrown non-error is printed as
+`Node.js v26.13.1`. A thrown non-error is printed as
 ``Uncaught <inspect(value)>`` followed by ``(Use `node --trace-uncaught ...` to show where the exception was thrown)``.
 Errors the Worker reports through its own `error` event are treated the same way.
 
@@ -528,13 +528,14 @@ ES modules are real browser modules, evaluated by the browser (`src/nodejs/bindi
    [import.meta](#importmeta)); `import(` becomes `globalThis.__ovDynamicImport.bind(null, <id>)(`,
    which calls Node's `importModuleDynamically` callback.
 4. On evaluation every module of the graph is registered with the kernel (`esmRegister` system call). The
-   runtime's service worker serves them at `/__ov/mw/<pid>/<id>.mjs`, and evaluating the root is a native
+   runtime's service worker serves them at `/__ov/mw/<pid>/<id>.mjs` (`<id>` is `<tid>-<n>`, the kernel
+   thread and a counter: a process's worker threads share its pid), and evaluating the root is a native
    `import()` of its URL. Linking, cycles, live bindings and top-level `await` are therefore the
    browser's. The kernel drops a process's modules when it exits.
 5. Builtins, CommonJS modules and JSON modules reach the browser as generated "synthetic" modules: one
    `var` per export name, exported, and assigned by the binding's `setExport()`. The named exports of a
-   CommonJS module are found by `internalBinding('cjs_lexer')`, which uses `cjs-module-lexer` where Node 26
-   uses merve in C++.
+   CommonJS module are found by `internalBinding('cjs_lexer')`, a port of merve, the C++ lexer Node 26
+   uses (`src/shared/cjs-lexer.ts`), so the same names are importable as in Node.
 
 Import phases, which Node 26 enables in V8 (`--js-source-phase-imports`), are handled in the rewrite:
 `import source x from '…'` becomes a constant bound to the linked module's source object (for a
@@ -634,7 +635,7 @@ and other non-erasable syntax.
 Node's `fetch`, `Headers`, `Request`, `Response`, `FormData`, `WebSocket`, `EventSource` and `MessageEvent`
 come from `internal/deps/undici`, which the override replaces with `globalThis.__ovUndici`
 (`src/nodejs/fetch.ts`). undici speaks HTTP over TCP sockets, which a browser cannot open to the outside.
-`process.versions.undici` still reports 8.12.2, the undici that Node 26.13.0 bundles, but OpenVessel's
+`process.versions.undici` still reports 8.12.4, the undici that Node 26.13.1 bundles, but OpenVessel's
 `fetch` is its own implementation.
 
 ### Routing

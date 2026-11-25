@@ -80,7 +80,7 @@ Node の CJS の読み込み（`Module._load`・`_resolveFilename`・`_extension
   - `node:fs` などは `/__ov/builtin/fs.mjs`（組み込みを名前つきで出す薄い殻）
   - `import.meta` を、`file://` の URL・`dirname`・`filename`・`resolve` を持つ物に差し替える
   - 動的な `import()` を `__ov_dimport()` に差し替える（`file://`・クエリ付き・実行時の指定子を扱うため）
-  - CJS のファイルを ESM から読むときは、`cjs-module-lexer` で名前つきの export を見つけて殻を作る
+  - CJS のファイルを ESM から読むときは、Node 26 と同じ方法（merve の移植。`src/shared/cjs-lexer.ts`）で名前つきの export を見つけて殻を作る
 - 循環・トップレベルの await・生きた束縛は、ブラウザのものがそのまま効く
 - `require(esm)` は、ESM を CJS に変換して読む（トップレベルの await があるときは Node と同じく失敗）
 

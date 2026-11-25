@@ -3,6 +3,50 @@
 OpenVessel follows [Semantic Versioning](https://semver.org). Each release states the Node.js
 version it ports; see [docs/NODE-VERSION.md](docs/NODE-VERSION.md) for how that version is tracked.
 
+## Unreleased · Node.js v26.13.1
+
+Follows the Node.js 26 LTS patch release (a security release) and finds CommonJS named exports the way
+Node 26 does.
+
+### Results
+
+- Node's own test suite: 1529 of the 1530 tests a browser can pass (Chrome 156); the one left passes on
+  its own and times out in a full run (`deepStrictEqual` on 8 MB typed arrays is slow in JavaScript).
+- Astro corpus: 131 of 147 real sites build (127 on 2.0.1). The four Tailwind CSS 4 sites without a
+  lockfile build again with Tailwind CSS 4.3.5, which fixed the WebAssembly build that hung in 4.3.4.
+
+### Node.js runtime
+
+- The ported runtime follows Node.js v26.13.1 (Active LTS "Lithium"): its `lib/` (https Agent keys for
+  TLS options, proxy URLs with credentials redacted in errors, `zlib` `params()` after `destroy()`, TLS
+  server callbacks after destroy) and `process.versions` (llhttp 9.4.4, undici 8.12.4, brotli 1.2.1,
+  sqlite 3.54.1). See [docs/node-upgrades/26.13.0-to-26.13.1.md](docs/node-upgrades/26.13.0-to-26.13.1.md).
+- `http_parser`: an `execute()` from inside a parser callback (JavaScript that feeds the parser again)
+  restores the caller's buffer, and a span left in another buffer is refused with
+  `HPE_REENTRANT_EXECUTE`, as in Node 26.13.1. The parser's state is only written back when `execute()`
+  returns, as in llparse, so a nested call starts where the outer one did.
+- llhttp 9.4.4: with `httpValidation: 'relaxed'` (`kLenientHeaderValueRelaxed`), a relaxed byte goes
+  back to the ordinary header-value scanner and anything else is `Invalid header value char`.
+- CommonJS named exports for `import` (`internalBinding('cjs_lexer')`, and the kernel's ES module
+  facades): a port of merve 1.2.2, the lexer Node 26 uses, replaces cjs-module-lexer (no longer a
+  dependency). On 28,718 CommonJS files from npm it finds the same names, in the same order, as Node
+  26.13.1. TypeScript's re-export getters (`get: function () { return __importDefault(x).default; }`) no
+  longer hide a name, so `import { useIsomorphicLayoutEffect } from 'react-use'` works, and
+  `module.exports = { a: require('./a') }` re-exports `./a`.
+- Worker threads: a message a worker posts just before it ends is delivered before `'exit'` (it could be
+  lost when the thread was reported gone first), and the ES modules of different worker threads of a
+  process no longer share URLs (a worker could run another worker's module).
+- `fs.cpSync` and `fs.cp` with `force: false` and `preserveTimestamps: true` leave the times of the files
+  they skip alone.
+- The brotli WebAssembly module is built from upstream brotli 1.2.1, which includes the decoder change
+  Node used to patch in (the module is byte-identical).
+
+### Tests and tools
+
+- `test/fixtures-gen/cjs_lexer.mjs` records merve's results from real Node for the cjs_lexer unit test;
+  the http_parser fixtures cover nested `execute()` calls and relaxed header values.
+- `src/nodejs/bindings/zlib/wasm/build.mjs` takes `ONLY=brotli` or `ONLY=zstd`.
+
 ## 2.0.1 — 2026-11-03 · Node.js v26.13.0
 
 Hardening from a security review. All three are inside the virtual machine (between programs running in

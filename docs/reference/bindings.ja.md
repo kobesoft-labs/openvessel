@@ -10,7 +10,7 @@ Node の `lib/` は、`internalBinding(name)` を通して C++ 側の実装を�
 
 1. `factories[name]` があれば、そのファクトリがバインディングを生成します。ほとんどのファクトリは `fromShape(name)` を土台に、独自のメンバーを上書きします。
 2. ファクトリが無ければ、`fromShape(name)` がそのままバインディングになります。
-3. ファクトリが無く、記録した構造も空（Node v26.13.0 にも存在しないバインディング）の場合は、コード `ERR_INVALID_MODULE` の `Error: No such binding: <name>` を投げます。`getLinkedBinding()` は常にこのエラーを投げます。
+3. ファクトリが無く、記録した構造も空（Node v26.13.1 にも存在しないバインディング）の場合は、コード `ERR_INVALID_MODULE` の `Error: No such binding: <name>` を投げます。`getLinkedBinding()` は常にこのエラーを投げます。
 
 `fromShape()`（`src/nodejs/bindings/shape.ts`）は、本物の Node から `src/node/data/bindings.json` に記録した構造を、実際のオブジェクトに変換します（[ビルド](building.ja.md#gen-node-datamjs) を参照）。
 
@@ -36,7 +36,7 @@ Node の `lib/` は、`internalBinding(name)` を通して C++ 側の実装を�
 | 実装済み | lib が使うメンバーにすべて実際の実装がある |
 | 一部 | 実装はあるが、記録した構造のままのスタブ（`ERR_NOT_IMPLEMENTED`）や、意図的に何もしないメンバーがある |
 | 形だけ | ファクトリが無い。定数だけで、関数はすべて `ERR_NOT_IMPLEMENTED` を投げる |
-| 無し | Node v26.13.0 にも無い。`internalBinding()` が `ERR_INVALID_MODULE` を投げる |
+| 無し | Node v26.13.1 にも無い。`internalBinding()` が `ERR_INVALID_MODULE` を投げる |
 
 ## プロセス・ループ・ランタイム
 
@@ -95,7 +95,7 @@ Node の `lib/` は、`internalBinding(name)` を通して C++ 側の実装を�
 | `udp_wrap` | `udp.ts` | 実装済み | ループバックのみ。カーネルが各データグラムを、そのポートの受信者の 1 つに配送する（`udp-msg`）。IPC で送ったソケットはプロセス間で共有する |
 | `js_udp_wrap` | — | 形だけ | |
 | `tls_wrap` | `tls_wrap.ts` | 一部 | 通信路上の TLS は行わない。外部への接続ではブラウザの `fetch` が TLS と証明書の検証を行うので、`TLSWrap` は平文をそのまま通し、ハンドシェイクは完了したと報告する（`verifyError()` は `null`）。`getPeerCertificate()` は代わりの証明書（subject は `CN=<servername>`、issuer は `O=OpenVessel, CN=verified by the browser`、1 日前から 90 日間有効）を返し、`getPeerX509Certificate()` は `undefined` を返す。ランタイム内の 2 つの端点の間では両側とも平文を通し、「ハンドシェイク」ではカーネル経由で証明書を交換する（`tlsHello`）ので、`getPeerCertificate()`／`getPeerX509Certificate()` で相手の証明書が見える。サーバー側の `TLSWrap` は、ラップしたソケットの読み取りを引き継ぐ（lib がラップする時点で、ソケットはすでに読み取り中のため）。`SecureContext` は設定を記録する。`loadPKCS12` はアーカイブを解析して MAC を検証する。`addCRL` は形式を確認する。StreamBase のメンバーの一部（`bytesRead`・`onread` など）は記録した構造のままのスタブ |
-| `http_parser` | `http_parser.ts`・`http/llhttp.ts` | 実装済み | `HTTPParser` は llhttp 9.4.3（Node 26.13.0 が同梱するバージョン。`process.versions.llhttp`）をノード単位で移植したものの上で動くので、コールバック・エラーコード・理由・エラーの位置が C のパーサーと一致する。サーバーのタイムアウト用の `ConnectionsList`。ヘッダーサイズの上限の既定値は `--max-http-header-size`（16384）から取る。`getProviderType()` は `initialize()` のあと 17／18（`HTTPINCOMINGMESSAGE`／`HTTPCLIENTREQUEST`）。別のオブジェクトに対して呼ばれたメソッドは `TypeError: Illegal invocation` を投げる |
+| `http_parser` | `http_parser.ts`・`http/llhttp.ts` | 実装済み | `HTTPParser` は llhttp 9.4.4（Node 26.13.1 が同梱するバージョン。`process.versions.llhttp`）をノード単位で移植したものの上で動くので、コールバック・エラーコード・理由・エラーの位置が C のパーサーと一致する。サーバーのタイムアウト用の `ConnectionsList`。ヘッダーサイズの上限の既定値は `--max-http-header-size`（16384）から取る。`getProviderType()` は `initialize()` のあと 17／18（`HTTPINCOMINGMESSAGE`／`HTTPCLIENTREQUEST`）。別のオブジェクトに対して呼ばれたメソッドは `TypeError: Illegal invocation` を投げる |
 | `http2` | `index.ts` | 一部 | 記録した構造に、何もしない `setCallbackFunctions` と `refreshDefaultSettings` を加えたもの。これで `node:http2` は読み込める。`Http2Session`・`Http2Stream`・`packSettings`・`nghttp2ErrorString` は `ERR_NOT_IMPLEMENTED` を投げるスタブなので、HTTP/2 のセッションはすべて失敗する（[Node.js ランタイム](nodejs-runtime.ja.md#実装していないもの) を参照） |
 | `block_list` | — | 形だけ | `net.BlockList`・`net.SocketAddress` |
 
@@ -116,7 +116,7 @@ Node の `lib/` は、`internalBinding(name)` を通して C++ 側の実装を�
 | `modules` | `modules.ts` | 一部 | `readPackageJSON`・`getNearestParentPackageJSON(Type)`・`getPackageScopeConfig`・`getPackageType` をカーネルのファイル読み取りの上で実装。スレッドごとにキャッシュし、Node と同じタプル（`imports`／`exports` は JSON 文字列）で返す。JSON が不正なら `ERR_INVALID_PACKAGE_CONFIG`。コンパイルキャッシュ: `enableCompileCache` は無効と返す。`setLazyPathHelpers` は `file:` の URL に対して `import.meta.dirname`／`filename` を定義する |
 | `wasi` | `wasi.ts` | 実装済み | `WASI` は、`src/node/wasi.ts`（旧ランタイムと共用）の preview1 の関数をバインディングの構造に合わせたもの。ファイルはカーネルを経由する。`proc_exit` はプロセスを終了する。`sock_*` は `ENOSYS` を返す |
 | `wasm_web_api` | `index.ts` | 実装済み | `setImplementation` は何もしない。`WebAssembly.compileStreaming`／`instantiateStreaming` はブラウザのものを使う |
-| `cjs_lexer` | `node26.ts` | 実装済み | `parse()` は、ESM から import した CommonJS のモジュールの名前付き export と再 export を `cjs-module-lexer` で探す（Node 26 は C++ の merve を使う）。解析できなければ名前は無し |
+| `cjs_lexer` | `node26.ts` | 実装済み | `parse()` は、ESM から import した CommonJS のモジュールの名前付き export と再 export を、Node 26 が C++ の merve 1.2.2 で探すのと同じように探す（`src/shared/cjs-lexer.ts` に移植。見分けられない getter があっても名前は消えない、`{ a: require('./a') }` は `./a` の再 export にもなる、名前のエスケープを戻す）。構文エラーや ESM の構文があれば名前は無し |
 | `sea` | — | 形だけ | `node:sea` は読み込めるが、関数は例外を投げる |
 | `ffi` | `node26.ts` | 形だけ | `node:ffi` は読み込める。`DynamicLibrary` はネイティブのライブラリを読み込めないので、使うと `ERR_NOT_IMPLEMENTED` を投げる |
 
@@ -183,7 +183,7 @@ Node の `lib/` は、`internalBinding(name)` を通して C++ 側の実装を�
 | クラス・関数 | 実装 |
 |---|---|
 | `Zlib`（deflate・inflate・gzip・gunzip・raw・unzip） | `zlib/zlib-context.ts`。pako 3 による zlib の `z_stream` の移植を使う。pako は Node の（Chromium の）zlib と同じハッシュを使うので、deflate の出力は Node とバイト単位で一致する |
-| `BrotliEncoder`・`BrotliDecoder` | `zlib/brotli.ts`。brotli 1.2.0 を WebAssembly にコンパイルしたもの（Node が当てているデコーダーのパッチを含む）を、raw deflate で圧縮して base64 にし、`zlib/brotli-wasm.ts` に埋め込んでいる。パラメーターはすべて `BrotliEncoderSetParameter`／`BrotliDecoderSetParameter` に渡す |
+| `BrotliEncoder`・`BrotliDecoder` | `zlib/brotli.ts`。brotli 1.2.1 を WebAssembly にコンパイルしたもの（Node が当てていたデコーダーの変更は 1.2.1 に取り込まれている）を、raw deflate で圧縮して base64 にし、`zlib/brotli-wasm.ts` に埋め込んでいる。パラメーターはすべて `BrotliEncoderSetParameter`／`BrotliDecoderSetParameter` に渡す |
 | `ZstdCompress`・`ZstdDecompress` | `zlib/zstd.ts`。zstd 1.5.7 を WebAssembly にコンパイルしたもの（`zlib/zstd-wasm.ts`）。シングルスレッドで動く（マルチスレッドでないビルドと同じく、`ZSTD_c_nbWorkers > 0` は拒否する） |
 | `crc32` | テーブル参照 |
 

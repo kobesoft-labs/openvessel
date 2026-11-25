@@ -1,6 +1,6 @@
 # Node の移植（方針 A）
 
-2026-10-23 決定。手書きの組み込みモジュール（旧 `src/node/`）をやめ、**Node の `lib/` をそのまま動かす**（決めたときは v22.20.0、いまは v26.13.0。版は [NODE-VERSION.md](NODE-VERSION.md)）。
+2026-10-23 決定。手書きの組み込みモジュール（旧 `src/node/`）をやめ、**Node の `lib/` をそのまま動かす**（決めたときは v22.20.0、いまは v26.13.1。版は [NODE-VERSION.md](NODE-VERSION.md)）。
 本来 C++ で書かれている部分（`internalBinding`）を、OpenVessel のカーネル（OS の層）の上に TypeScript で書く。
 実装は `src/nodejs/`（移植版ランタイム）で、これが既定のランタイム。旧 `src/node/`（旧ランタイム）もまだ残っていて、VFS の `/etc/openvessel/node` に `legacy` と書くと旧ランタイムで動く（`port` は既定と同じ意味で、いまも受け付ける）。
 
@@ -47,7 +47,7 @@ OS の層（カーネル・残す）               ← src/kernel/
 | `crypto` | @noble/hashes・@noble/ciphers・@noble/curves の上に書く（ハッシュ・HMAC・乱数・PBKDF2/scrypt/HKDF・暗号・鍵・署名・X.509）。同期のものは同期のまま、非同期のジョブはループの次のターンで終わる |
 | `vm` | 新しい realm は作れないので、`with` とプロキシで近似（`contextify.ts`）。範囲を文書に書く |
 | `AsyncLocalStorage` | Node 24 からの既定（`--async-context-frame`。V8 の continuation-preserved embedder data）はブラウザから見えない。既定を `--no-async-context-frame` にして、Node 22 と同じ `async_hooks` の上で動かす（`src/nodejs/options.ts`）。`await` のあとでストアが消えるのは前と同じ |
-| Node 26 で増えたバインディング（`cjs_lexer`・`ipc_serdes`・`locks`・`webstorage`・`url_pattern` など） | `src/nodejs/bindings/node26.ts`。`cjs_lexer` は cjs-module-lexer、`url_pattern` はブラウザの `URLPattern`、`webstorage` はメモリ（`--localstorage-file` は JSON のファイル）、`locks` はスレッドごと |
+| Node 26 で増えたバインディング（`cjs_lexer`・`ipc_serdes`・`locks`・`webstorage`・`url_pattern` など） | `src/nodejs/bindings/node26.ts`。`cjs_lexer` は merve の移植（`src/shared/cjs-lexer.ts`）、`url_pattern` はブラウザの `URLPattern`、`webstorage` はメモリ（`--localstorage-file` は JSON のファイル）、`locks` はスレッドごと |
 | `util`（Promise の状態・Proxy の中身・反復子の中身） | ブラウザから見えないので「分からない」を返す（inspect の表示が Node と違う箇所として一覧に残す） |
 
 ## 段階

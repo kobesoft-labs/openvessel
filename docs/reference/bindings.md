@@ -15,7 +15,7 @@ it for the life of the thread:
 1. If `factories[name]` exists, its factory builds the binding. Almost every factory starts from
    `fromShape(name)` and assigns its own members on top.
 2. Otherwise the binding is `fromShape(name)` alone.
-3. If there is no factory and the recorded shape is empty (the binding did not exist in Node v26.13.0),
+3. If there is no factory and the recorded shape is empty (the binding did not exist in Node v26.13.1),
    it throws `Error: No such binding: <name>` with code `ERR_INVALID_MODULE`. `getLinkedBinding()` always
    throws that error.
 
@@ -48,7 +48,7 @@ has no implementation fails loudly when called instead of being `undefined`.
 | implemented | every member lib uses has a real implementation |
 | partial | implemented, but some members are recorded stubs (`ERR_NOT_IMPLEMENTED`) or deliberate no-ops |
 | shape-only | no factory: constants only, every function throws `ERR_NOT_IMPLEMENTED` |
-| absent | not in Node v26.13.0 either: `internalBinding()` throws `ERR_INVALID_MODULE` |
+| absent | not in Node v26.13.1 either: `internalBinding()` throws `ERR_INVALID_MODULE` |
 
 ## Process, loop and runtime
 
@@ -107,7 +107,7 @@ has no implementation fails loudly when called instead of being `undefined`.
 | `udp_wrap` | `udp.ts` | implemented | loopback only: the kernel delivers each datagram to one receiver on the port (`udp-msg`); a socket sent over IPC is shared between processes |
 | `js_udp_wrap` | — | shape-only | |
 | `tls_wrap` | `tls_wrap.ts` | partial | no TLS on the wire. For outside connections the browser's `fetch` does the TLS and verifies the certificate, so `TLSWrap` passes plaintext through and reports the handshake done (`verifyError()` `null`); `getPeerCertificate()` returns a stand-in (subject `CN=<servername>`, issuer `O=OpenVessel, CN=verified by the browser`, valid from a day ago for 90 days) and `getPeerX509Certificate()` `undefined`. Between two ends inside the runtime both sides pass through, and the "handshake" exchanges their certificates through the kernel (`tlsHello`), so `getPeerCertificate()`/`getPeerX509Certificate()` show the other end's. A server's `TLSWrap` takes over the reads of the socket it wraps (the socket is already reading when lib wraps it). `SecureContext` records its settings; `loadPKCS12` parses the archive and verifies its MAC; `addCRL` checks the format. A few StreamBase members (`bytesRead`, `onread`, …) are recorded stubs |
-| `http_parser` | `http_parser.ts`, `http/llhttp.ts` | implemented | `HTTPParser` over a node-by-node port of llhttp 9.4.3 (the version Node 26.13.0 bundles, `process.versions.llhttp`), so callbacks, error codes, reasons and error positions match the C parser; `ConnectionsList` for the server's timeouts; the default maximum header size comes from `--max-http-header-size` (16384); `getProviderType()` is 17/18 (`HTTPINCOMINGMESSAGE`/`HTTPCLIENTREQUEST`) after `initialize()`; methods called on another object throw `TypeError: Illegal invocation` |
+| `http_parser` | `http_parser.ts`, `http/llhttp.ts` | implemented | `HTTPParser` over a node-by-node port of llhttp 9.4.4 (the version Node 26.13.1 bundles, `process.versions.llhttp`), so callbacks, error codes, reasons and error positions match the C parser; `ConnectionsList` for the server's timeouts; the default maximum header size comes from `--max-http-header-size` (16384); `getProviderType()` is 17/18 (`HTTPINCOMINGMESSAGE`/`HTTPCLIENTREQUEST`) after `initialize()`; methods called on another object throw `TypeError: Illegal invocation` |
 | `http2` | `index.ts` | partial | the recorded shape plus no-op `setCallbackFunctions` and `refreshDefaultSettings`, so `node:http2` loads; `Http2Session`, `Http2Stream`, `packSettings`, `nghttp2ErrorString` are stubs that throw `ERR_NOT_IMPLEMENTED`, so every HTTP/2 session fails (see [Node.js runtime](nodejs-runtime.md#not-implemented)) |
 | `block_list` | — | shape-only | `net.BlockList`, `net.SocketAddress` |
 
@@ -128,7 +128,7 @@ has no implementation fails loudly when called instead of being `undefined`.
 | `modules` | `modules.ts` | partial | `readPackageJSON`, `getNearestParentPackageJSON(Type)`, `getPackageScopeConfig`, `getPackageType` over the kernel's file reads, cached per thread, returned as Node's tuple with `imports`/`exports` as JSON text; `ERR_INVALID_PACKAGE_CONFIG` for bad JSON. Compile cache: `enableCompileCache` reports it disabled. `setLazyPathHelpers` defines `import.meta.dirname`/`filename` for `file:` URLs |
 | `wasi` | `wasi.ts` | implemented | `WASI` gives the preview1 functions of `src/node/wasi.ts` (shared with the legacy runtime) the binding's shape; files go through the kernel; `proc_exit` exits the process; the `sock_*` calls return `ENOSYS` |
 | `wasm_web_api` | `index.ts` | implemented | `setImplementation` is a no-op: `WebAssembly.compileStreaming`/`instantiateStreaming` are the browser's |
-| `cjs_lexer` | `node26.ts` | implemented | `parse()` finds the named exports and re-exports of a CommonJS module imported from ESM, with `cjs-module-lexer` (Node 26 uses merve in C++); on a parse error, no names |
+| `cjs_lexer` | `node26.ts` | implemented | `parse()` finds the named exports and re-exports of a CommonJS module imported from ESM, as Node 26 does with merve 1.2.2 in C++ (ported in `src/shared/cjs-lexer.ts`: a getter it doesn't recognise doesn't hide a name, `{ a: require('./a') }` reexports `./a`, names are unescaped); on a parse error or ESM syntax, no names |
 | `sea` | — | shape-only | `node:sea` loads; its functions throw |
 | `ffi` | `node26.ts` | shape-only | `node:ffi` loads; `DynamicLibrary` can't load native libraries, so using it throws `ERR_NOT_IMPLEMENTED` |
 
@@ -202,7 +202,7 @@ Also in `crypto.ts`: `timingSafeEqual`; certificate stores are empty (`getBundle
 | Class / function | Backed by |
 |---|---|
 | `Zlib` (deflate, inflate, gzip, gunzip, raw, unzip) | `zlib/zlib-context.ts` on pako 3's port of zlib's `z_stream`; pako uses the same hash as Node's (Chromium's) zlib, so deflate output is byte-identical to Node's |
-| `BrotliEncoder`, `BrotliDecoder` | `zlib/brotli.ts`: brotli 1.2.0 compiled to WebAssembly (with the decoder patch Node carries), embedded raw-deflated and base64-encoded in `zlib/brotli-wasm.ts`; every parameter is passed to `BrotliEncoderSetParameter`/`BrotliDecoderSetParameter` |
+| `BrotliEncoder`, `BrotliDecoder` | `zlib/brotli.ts`: brotli 1.2.1 compiled to WebAssembly (it includes the decoder change Node used to patch in), embedded raw-deflated and base64-encoded in `zlib/brotli-wasm.ts`; every parameter is passed to `BrotliEncoderSetParameter`/`BrotliDecoderSetParameter` |
 | `ZstdCompress`, `ZstdDecompress` | `zlib/zstd.ts`: zstd 1.5.7 compiled to WebAssembly (`zlib/zstd-wasm.ts`), single-threaded (`ZSTD_c_nbWorkers > 0` is rejected, as in a non-multithreaded build) |
 | `crc32` | table-driven |
 

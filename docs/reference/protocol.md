@@ -298,7 +298,7 @@ modules that throw, so an `import` fails with the right `code`:
 
 For `/__ov/esm/` the kernel converts by format: JSON → `export default JSON.parse(…)` (also forced with the
 query parameter `ov-json`), CommonJS → a facade over `globalThis.__ov.requireForImport()` with named
-exports found by `cjs-module-lexer`, ES modules → the source with specifiers rewritten to `/__ov/esm/…` and
+exports found as Node 26 finds them (merve, `src/shared/cjs-lexer.ts`), ES modules → the source with specifiers rewritten to `/__ov/esm/…` and
 `/__ov/builtin/…` URLs and `import.meta` / `import()` routed through `globalThis.__ov`, TypeScript ES
 modules → types stripped with sucrase first. Results are cached by inode, mtime and size (the cache is
 cleared above 4000 entries). Registered `/__ov/mw/` sources are dropped when their process exits.
