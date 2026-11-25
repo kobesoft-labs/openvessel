@@ -21,7 +21,6 @@ const slashAliases = {
   name: 'slash-aliases',
   setup(b) {
     b.onResolve({ filter: /^(process|string_decoder)\/$/ }, (a) => ({ path: alias[a.path.slice(0, -1)] }));
-    b.onResolve({ filter: /^cjs-module-lexer\/lexer\.js$/ }, () => ({ path: join(root, 'node_modules/cjs-module-lexer/lexer.js') }));
   },
 };
 

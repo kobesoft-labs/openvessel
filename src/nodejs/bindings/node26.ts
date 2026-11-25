@@ -1,6 +1,6 @@
 // Bindings that Node 24–26 added or moved from JS into C++:
 //   diagnostics_channel  native channel slots (node_diagnostics_channel.cc)
-//   cjs_lexer            CommonJS export names for ESM imports (merve in C++; cjs-module-lexer here)
+//   cjs_lexer            CommonJS export names for ESM imports (merve, ported in src/shared/cjs-lexer.ts)
 //   ipc_serdes           the 'advanced' child_process IPC codec (was JS over node:v8 until Node 24)
 //   locks                the Web Locks API (node_locks.cc), per thread
 //   webstorage           Storage for localStorage/sessionStorage (node_webstorage.cc, SQLite there)
@@ -8,7 +8,7 @@
 //   async_context_frame  continuation-preserved embedder data (see the note on createAsyncContextFrame)
 
 // @ts-ignore - pure JS build, synchronous (no wasm init)
-import { parse as parseCjs } from 'cjs-module-lexer/lexer.js';
+import { parseCjs } from '../../shared/cjs-lexer.ts';
 import { lib } from '../state.ts';
 import { fromShape } from './shape.ts';
 
@@ -39,14 +39,9 @@ export function createCjsLexer() {
   return {
     /** → [Set of export names, array of reexport specifiers], as node_cjs_lexer.cc */
     parse(source: string) {
-      let r: { exports: string[]; reexports: string[] };
-      try {
-        r = parseCjs(`${source ?? ''}`);
-      } catch {
-        // merve, like the lexer Node used before, gives up quietly: no named exports
-        r = { exports: [], reexports: [] };
-      }
-      return [new Set(r.exports), r.reexports];
+      // null/undefined, or a source merve gives up on (a syntax error, ESM syntax): no names
+      const r = source === null || source === undefined ? null : parseCjs(`${source}`);
+      return [new Set(r?.exports ?? []), r?.reexports ?? []];
     },
   };
 }

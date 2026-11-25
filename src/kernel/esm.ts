@@ -4,11 +4,11 @@
 //   /__ov/esm/<abs path>[?query]   a file as an ES module (ESM rewritten, CJS facade, JSON)
 //   /__ov/builtin/<name>           a facade over a builtin module (node:fs etc.)
 //   /__ov/esm-error?code&msg&names a module standing in for an import that can't be resolved
-//   /__ov/mw/<pid>/<id>.mjs        a source registered by a process
+//   /__ov/mw/<pid>/<tid>-<n>.mjs   a source registered by a process (per thread: <tid>-<n>)
 
 import { init as initLexer, parse as parseEsm } from 'es-module-lexer';
 // @ts-ignore - pure JS build, synchronous
-import { parse as parseCjs } from 'cjs-module-lexer/lexer.js';
+import { parseCjs } from '../shared/cjs-lexer.ts';
 import builtinExports from '../shared/builtin-exports.json';
 import * as path from '../shared/path.ts';
 import { ESM_CONDITIONS, ResolveError, Resolver, builtinName, encodePathForUrl, pathToFileURLString } from '../shared/resolve.ts';
@@ -272,7 +272,7 @@ export class EsmService {
     return esmUrlFor(r.path, q);
   }
 
-  /** ES module facade over a CommonJS module (named exports via cjs-module-lexer). */
+  /** ES module facade over a CommonJS module (named exports found as Node 26 finds them: merve). */
   cjsFacade(file: string, src: string): string {
     const names = new Set<string>();
     this.collectCjsExports(file, src, names, new Set(), 0);
@@ -291,12 +291,8 @@ export class EsmService {
   private collectCjsExports(file: string, src: string, names: Set<string>, seen: Set<string>, depth: number) {
     if (seen.has(file) || depth > 8) return;
     seen.add(file);
-    let res: { exports: string[]; reexports: string[] };
-    try {
-      res = parseCjs(src);
-    } catch {
-      return;
-    }
+    const res = parseCjs(src);
+    if (!res) return;
     for (const n of res.exports) names.add(n);
     for (const re of res.reexports) {
       if (builtinName(re)) continue;

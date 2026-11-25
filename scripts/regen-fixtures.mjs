@@ -15,6 +15,7 @@ const jobs = [
   ['icu', ['test/fixtures-gen/icu.mjs']],
   ['icu-width-table', ['test/fixtures-gen/icu-width-table.mjs']],
   ['http_parser', ['test/fixtures-gen/http_parser.mjs']],
+  ['cjs_lexer', ['test/fixtures-gen/cjs_lexer.mjs']],
   ['zlib', ['test/fixtures-gen/zlib.mjs']],
   ['serdes', ['test/fixtures-gen/serdes.mjs']],
   ['histogram', ['test/fixtures-gen/histogram.mjs']],
