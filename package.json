@@ -19,7 +19,7 @@
     "playground"
   ],
   "openvessel": {
-    "node": "26.13.0"
+    "node": "26.13.1"
   },
   "license": "Apache-2.0",
   "type": "module",

@@ -39,9 +39,16 @@ function runCase(c: any) {
       if (c.pauseInHeadersComplete) this.pause();
       return c.hc ?? 0;
     };
-    parser[HTTPParser.kOnBody] = function (b: Uint8Array) {
+    let nests = 0;
+    parser[HTTPParser.kOnBody] = function (this: any, b: Uint8Array) {
       events.push(['body', latin1(b), Buffer.isBuffer(b)]);
       if (c.throwIn === 'body') throw new Error('boom body');
+      if (c.nestInBody && nests < c.nestInBody.length) {
+        const r = this.execute(bytes(c.nestInBody[nests++]));
+        events.push(['nested', describeResult(r, false)]);
+        // the outer execute() goes on; the error lingers, its position is in the nested buffer
+        if (r instanceof Error) errored = true;
+      }
     };
     parser[HTTPParser.kOnMessageComplete] = function (this: any) {
       events.push(['mc', this.getCurrentBuffer().length]);

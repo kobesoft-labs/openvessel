@@ -220,6 +220,12 @@ class ParserImpl implements Settings {
 
   onSpan(kind: Span, data: Uint8Array, start: number, end: number): number {
     if (this.isBeingFreed) return 0;
+    // A nested execute() that stops in the middle of a span leaves it in the nested call's buffer:
+    // data callbacks only ever see the buffer being executed (Proxy::Raw, IsInCurrentBuffer)
+    if (data !== this.currentBuffer || start < 0 || start > end || end > data.length) {
+      this.llhttp.reason = 'HPE_REENTRANT_EXECUTE:Parser re-entered in the middle of data';
+      return Err.USER;
+    }
     const len = end - start;
     switch (kind) {
       case Span.URL: {
@@ -383,6 +389,9 @@ class ParserImpl implements Settings {
   execute(data: Uint8Array | null): unknown {
     const p = this.llhttp;
     const len = data ? data.length : 0;
+    // A callback can run JS that executes the parser again (a zero-length write on a TLS socket
+    // reads the next record synchronously): the caller's buffer is restored afterwards
+    const outer = this.currentBuffer;
     this.currentBuffer = data;
     this.gotException = false;
     this.hasException = false;
@@ -403,7 +412,7 @@ class ParserImpl implements Settings {
         p.resumeAfterUpgrade();
       }
     }
-    this.currentBuffer = null;
+    this.currentBuffer = outer;
 
     if (this.hasException) {
       const e = this.exception;

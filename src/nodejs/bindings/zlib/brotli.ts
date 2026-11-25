@@ -1,5 +1,5 @@
-// BrotliEncoderContext / BrotliDecoderContext from node_zlib.cc, over Google's brotli 1.2.0 (the
-// version Node 26.13.0 ships) compiled to wasm by wasm/build.mjs. All encoder/decoder parameters
+// BrotliEncoderContext / BrotliDecoderContext from node_zlib.cc, over Google's brotli 1.2.1 (the
+// version Node 26.13.1 ships) compiled to wasm by wasm/build.mjs. All encoder/decoder parameters
 // are passed straight to BrotliEncoderSetParameter / BrotliDecoderSetParameter.
 //
 // As in Node 26, a stream can have a raw (custom) dictionary, and reset() starts over with the same

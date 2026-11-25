@@ -1,5 +1,5 @@
 // ZstdCompressContext / ZstdDecompressContext from node_zlib.cc, over zstd 1.5.7 (the version
-// Node 26.13.0 ships) compiled to wasm by wasm/build.mjs, single-threaded (ZSTD_c_nbWorkers > 0
+// Node 26.13.1 ships) compiled to wasm by wasm/build.mjs, single-threaded (ZSTD_c_nbWorkers > 0
 // is rejected by the library, as in a non-ZSTD_MULTITHREAD build).
 //
 // Node 26 keeps more state than the library does: the compressor checks the pledged size itself and

@@ -192,6 +192,10 @@ add({ name: 'body split with empty chunks', type: REQ, chunks: ['POST / HTTP/1.1
 add({ name: 'relaxed header values', split: true, type: REQ, lenient: L.kLenientHeaderValueRelaxed, input: 'GET / HTTP/1.1\r\nA: b\x01c\x7f\r\nB: \x1fe \r\nC: \x0b\r\n\r\n' });
 add({ name: 'relaxed keeps other checks', type: REQ, lenient: L.kLenientHeaderValueRelaxed, input: 'GET / HTTP/1.1\r\nA: b\r\n c\r\n\r\n' });
 add({ name: 'relaxed with connection header', type: REQ, lenient: L.kLenientHeaderValueRelaxed, input: 'GET / HTTP/1.1\r\nConnection: close\x01\r\n\r\n' });
+add({ name: 'relaxed: consecutive control chars', split: true, type: REQ, lenient: L.kLenientHeaderValueRelaxed, input: 'GET / HTTP/1.1\r\nA: hello\f\fworld\x01\x02\x03\r\n\r\n' });
+add({ name: 'relaxed: bare CR after a control char', type: REQ, lenient: L.kLenientHeaderValueRelaxed, input: 'GET / HTTP/1.1\r\nA: hello\f\rworld\r\n\r\n' });
+add({ name: 'relaxed: LF in value', type: REQ, lenient: L.kLenientHeaderValueRelaxed, input: 'POST / HTTP/1.1\r\nHost: a\r\nx:\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\r\n0\r\n\r\n' });
+add({ name: 'relaxed: NUL after a control char', split: true, type: REQ, lenient: L.kLenientHeaderValueRelaxed, input: 'GET / HTTP/1.1\r\nA: x\x01\x00y\r\n\r\n' });
 // maxHeaderPairs (a property of the parser object, read once per message part; requests only)
 add({ name: 'maxHeaderPairs exceeded', type: REQ, maxHeaderPairs: 4, input: 'GET / HTTP/1.1\r\nA: 1\r\nB: 2\r\nC: 3\r\n\r\n' });
 add({ name: 'maxHeaderPairs exact', type: REQ, maxHeaderPairs: 6, input: 'GET / HTTP/1.1\r\nA: 1\r\nB: 2\r\nC: 3\r\n\r\n' });
@@ -216,7 +220,7 @@ for (let b = 0; b < 256; b++) {
   add({ name: `byte ${hex} in header value`, type: REQ, input: `GET / HTTP/1.1\r\nA: x${ch}y\r\n\r\n` });
   add({ name: `byte ${hex} in header value lenient`, type: REQ, lenient: L.kLenientHeaders, input: `GET / HTTP/1.1\r\nA: x${ch}y\r\n\r\n` });
   // NUL is left out: llhttp 9.4.3 never returns from it with this flag (see http/llhttp.ts)
-  if (b !== 0) add({ name: `byte ${hex} in header value relaxed`, type: REQ, lenient: L.kLenientHeaderValueRelaxed, input: `GET / HTTP/1.1\r\nA: x${ch}y\r\n\r\n` });
+  add({ name: `byte ${hex} in header value relaxed`, type: REQ, lenient: L.kLenientHeaderValueRelaxed, input: `GET / HTTP/1.1\r\nA: x${ch}y\r\n\r\n` });
   add({ name: `byte ${hex} in header name`, type: REQ, input: `GET / HTTP/1.1\r\nA${ch}B: x\r\n\r\n` });
   add({ name: `byte ${hex} in url`, type: REQ, input: `GET /a${ch}b HTTP/1.1\r\n\r\n` });
   add({ name: `byte ${hex} in reason`, type: RES, input: `HTTP/1.1 200 O${ch}K\r\nContent-Length: 0\r\n\r\n` });
@@ -232,6 +236,19 @@ add({ name: 'callback throws in body', type: REQ, throwIn: 'body', ops: [['exec'
 add({ name: 'callback throws in headers complete', type: REQ, throwIn: 'hc', ops: [['exec', 'GET / HTTP/1.1\r\n\r\n'], ['exec', 'GET / HTTP/1.1\r\n\r\n']] });
 add({ name: 'callback throws in message complete', type: REQ, throwIn: 'mc', ops: [['exec', 'GET / HTTP/1.1\r\n\r\n'], ['exec', 'GET / HTTP/1.1\r\n\r\n']] });
 add({ name: 'callback throws in headers', type: REQ, throwIn: 'headers', ops: [['exec', 'GET / HTTP/1.1\r\n' + Array.from({ length: 40 }, (_, i) => `H${i}: ${i}\r\n`).join('') + '\r\n']] });
+
+// --- re-entrant execute() from the body callback (Node 26.13.1: HPE_REENTRANT_EXECUTE)
+const CHUNKED = 'POST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n';
+add({ name: 'nested execute: rest of a chunked body', type: REQ, nestInBody: ['\r\n5\r\nHE'], ops: [['exec', CHUNKED + '1\r\nZ'], ['exec', 'LLO\r\n0\r\n\r\n']] });
+add({ name: 'nested execute: bad chunk', type: REQ, nestInBody: ['5\r\nHE'], ops: [['exec', CHUNKED + '1\r\nZ'], ['exec', 'LLO\r\n0\r\n\r\n']] });
+add({ name: 'nested execute: whole chunks', type: REQ, nestInBody: ['\r\n3\r\nabc\r\n'], ops: [['exec', CHUNKED + '1\r\nZ'], ['exec', '0\r\n\r\n']] });
+add({ name: 'nested execute: data after the span', type: REQ, nestInBody: ['\r\n5\r\nHE'], ops: [['exec', CHUNKED + '1\r\nZ\r\n3\r\nabc\r\n0\r\n\r\n']] });
+add({ name: 'nested execute: content-length', type: REQ, nestInBody: ['def'], ops: [['exec', 'POST / HTTP/1.1\r\nContent-Length: 10\r\n\r\nabc'], ['exec', 'ghij']] });
+add({ name: 'nested execute: empty buffer', type: REQ, nestInBody: [''], ops: [['exec', CHUNKED + '1\r\nZ'], ['exec', '\r\n0\r\n\r\n']] });
+add({ name: 'nested execute: next request', type: REQ, nestInBody: ['GET /n HTTP/1.1\r\n\r\n'], ops: [['exec', 'POST / HTTP/1.1\r\nContent-Length: 1\r\n\r\nA'], ['exec', 'GET /m HTTP/1.1\r\n\r\n']] });
+add({ name: 'nested execute: ends inside a body span', type: REQ, nestInBody: ['3\r\nab'], ops: [['exec', CHUNKED], ['exec', '1\r\nZ\r\n'], ['exec', 'c\r\n0\r\n\r\n']] });
+add({ name: 'nested execute: ends inside a url span', type: REQ, nestInBody: ['GET /abc'], ops: [['exec', CHUNKED + '1\r\nZ\r\n'], ['exec', '0\r\n\r\n']] });
+add({ name: 'nested execute: span left open, outer starts its own', type: REQ, nestInBody: ['3\r\nab'], ops: [['exec', CHUNKED], ['exec', '1\r\nZ\r\n2\r\nxy'], ['exec', '\r\n0\r\n\r\n']] });
 add({ name: 'no callbacks set', type: REQ, noCallbacks: true, input: 'POST / HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc' });
 
 // ---------------------------------------------------------------------------
@@ -264,9 +281,17 @@ function runCase(c) {
       if (c.pauseInHeadersComplete) this.pause();
       return c.hc ?? 0;
     };
+    let nests = 0;
     parser[HTTPParser.kOnBody] = function (b) {
       events.push(['body', latin1(b), Buffer.isBuffer(b)]);
       if (c.throwIn === 'body') throw new Error('boom body');
+      // execute() again from inside the body callback (a zero-length write on a TLS socket reads the next record synchronously)
+      if (c.nestInBody && nests < c.nestInBody.length) {
+        const r = this.execute(bytes(c.nestInBody[nests++]));
+        events.push(['nested', describeResult(r, false)]);
+        // the outer execute() goes on; the error lingers, its position is in the nested buffer
+        if (r instanceof Error) errored = true;
+      }
     };
     parser[HTTPParser.kOnMessageComplete] = function () {
       events.push(['mc', this.getCurrentBuffer().length]);

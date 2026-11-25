@@ -6,8 +6,10 @@
 // Needs LLVM with the wasm32 target and wasm-ld (Homebrew: `brew install llvm lld`; Debian:
 // `apt-get install clang lld`). Override with CLANG=/path/to/clang WASM_LD=/path/to/wasm-ld.
 //
-// Library versions match Node v26.13.0 (process.versions.brotli / process.versions.zstd); brotli gets
-// node-brotli.patch, the decoder change Node carries in deps/brotli.
+// Library versions match Node v26.13.1 (process.versions.brotli / process.versions.zstd). Node's
+// deps/brotli is upstream 1.2.1 (the decoder change Node carried on 1.1.0 and 1.2.0 is upstream now;
+// what remains, platform.h guards for IA64 and LoongArch, doesn't apply to wasm32).
+// ONLY=brotli (or zstd) builds one of them.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -26,11 +28,10 @@ const WASM_LD = process.env.WASM_LD ?? (existsSync('/opt/homebrew/bin/wasm-ld') 
 
 const SOURCES = {
   brotli: {
-    version: '1.2.0',
-    url: 'https://github.com/google/brotli/archive/refs/tags/v1.2.0.tar.gz',
-    sha256: '816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec',
-    dir: 'brotli-1.2.0',
-    patch: 'node-brotli.patch',
+    version: '1.2.1',
+    url: 'https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz',
+    sha256: '98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f',
+    dir: 'brotli-1.2.1',
     license: 'MIT',
   },
   zstd: {
@@ -116,15 +117,16 @@ function emit(name, wasm, s) {
 }
 
 const libc = join(here, 'libc.c');
+const only = process.env.ONLY;
 
-{
+if (!only || only === 'brotli') {
   const root = fetchSource(SOURCES.brotli);
   const c = join(root, 'c');
   const srcs = [libc, join(here, 'brotli_glue.c'), ...cfiles(join(c, 'common')), ...cfiles(join(c, 'enc')), ...cfiles(join(c, 'dec'))];
   emit('brotli', compile('brotli', srcs, [`-I${join(c, 'include')}`]), SOURCES.brotli);
 }
 
-{
+if (!only || only === 'zstd') {
   const root = fetchSource(SOURCES.zstd);
   const lib = join(root, 'lib');
   const srcs = [

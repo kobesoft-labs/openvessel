@@ -1,5 +1,5 @@
-// A port of llhttp 9.4.3 (https://github.com/nodejs/llhttp, MIT) — the HTTP/1.x parser Node 22.23.4
-// and Node 26.13.0 bundle (process.versions.llhttp). It was written from 9.3.0's graph; 9.4 added the
+// A port of llhttp 9.4.4 (https://github.com/nodejs/llhttp, MIT) — the HTTP/1.x parser Node 26.13.1
+// bundles (process.versions.llhttp). It was written from 9.3.0's graph; 9.4 added the
 // lenient_header_value_relaxed flag (header_value_relaxed below), which Node 26 exposes as
 // kLenientHeaderValueRelaxed (http's httpValidation: 'relaxed'). The http_parser fixtures recorded from
 // Node (including every byte in header names and values, URLs, reason phrases and chunk extensions)
@@ -395,8 +395,12 @@ export class LLHTTP {
   error_pos = 0;
 
   private current = S.START;
+  /** where urlEnd() continues */
+  private urlNext = S.START;
   private spanPos = -1;
   private spanKind = Span.NONE;
+  /** The buffer the open span is in (a nested execute() can leave one in another buffer). */
+  private spanData: Uint8Array | null = null;
   private trie: Trie | null = null;
   private trieValue = 0;
   private settings: Settings;
@@ -426,6 +430,7 @@ export class LLHTTP {
     this.current = S.START;
     this.spanPos = -1;
     this.spanKind = Span.NONE;
+    this.spanData = null;
     this.trie = null;
   }
 
@@ -434,11 +439,14 @@ export class LLHTTP {
 
   execute(data: Uint8Array, start: number, end: number): number {
     if (this.error !== 0) return this.error;
-    if (this.spanPos >= 0) this.spanPos = start;
+    if (this.spanPos >= 0) {
+      this.spanPos = start;
+      this.spanData = data;
+    }
     const r = this.run(data, start, end);
     if (r !== 0) return this.error;
     if (this.spanPos >= 0) {
-      const err = this.settings.onSpan(this.spanKind, data, this.spanPos, end);
+      const err = this.settings.onSpan(this.spanKind, this.spanData!, this.spanPos, end);
       if (err !== 0) {
         this.error = err;
         this.error_pos = end;
@@ -605,15 +613,19 @@ export class LLHTTP {
     return code;
   }
 
-  private spanStart(kind: Span, p: number) {
+  private spanStart(kind: Span, data: Uint8Array, p: number) {
     this.spanPos = p;
     this.spanKind = kind;
+    this.spanData = data;
   }
 
-  private spanEnd(data: Uint8Array, p: number): number {
+  /** Ends the open span at `p`, reporting the buffer it started in (as llhttp's pointers do). */
+  private spanEnd(p: number): number {
     const start = this.spanPos;
+    const spanData = this.spanData!;
     this.spanPos = -1;
-    return this.settings.onSpan(this.spanKind, data, start, p);
+    this.spanData = null;
+    return this.settings.onSpan(this.spanKind, spanData, start, p);
   }
 
   private lenient(flag: number): boolean {
@@ -701,7 +713,7 @@ export class LLHTTP {
           if (p === end) break;
           c = data[p];
           if (c === 9 || c === 12) return this.fail(Err.INVALID_URL, 'Invalid characters in url', p + 1);
-          this.spanStart(Span.URL, p);
+          this.spanStart(Span.URL, data, p);
           s = s === S.URL_ENTRY_CONNECT ? S.URL_SERVER : S.URL_START;
           continue;
 
@@ -779,9 +791,9 @@ export class LLHTTP {
             s = S.URL_SERVER_WITH_AT;
             continue;
           }
-          r = this.urlEnd(data, p, c);
+          r = this.urlEnd(p, c);
           if (r === 0) {
-            s = this.current;
+            s = this.urlNext;
             continue;
           }
           if (r > 0) return r;
@@ -812,9 +824,9 @@ export class LLHTTP {
             s = S.URL_FRAGMENT;
             continue;
           }
-          r = this.urlEnd(data, p, c);
+          r = this.urlEnd(p, c);
           if (r === 0) {
-            s = this.current;
+            s = this.urlNext;
             continue;
           }
           if (r > 0) return r;
@@ -833,9 +845,9 @@ export class LLHTTP {
             s = S.URL_FRAGMENT;
             continue;
           }
-          r = this.urlEnd(data, p, c);
+          r = this.urlEnd(p, c);
           if (r === 0) {
-            s = this.current;
+            s = this.urlNext;
             continue;
           }
           if (r > 0) return r;
@@ -849,9 +861,9 @@ export class LLHTTP {
             p++;
             continue;
           }
-          r = this.urlEnd(data, p, c);
+          r = this.urlEnd(p, c);
           if (r === 0) {
-            s = this.current;
+            s = this.urlNext;
             continue;
           }
           if (r > 0) return r;
@@ -1091,7 +1103,7 @@ export class LLHTTP {
 
         case S.RES_STATUS_START:
           if (p === end) break;
-          this.spanStart(Span.STATUS, p);
+          this.spanStart(Span.STATUS, data, p);
           s = S.RES_STATUS;
           continue;
 
@@ -1099,14 +1111,14 @@ export class LLHTTP {
           if (p === end) break;
           c = data[p];
           if (c === 13) {
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p + 1, S.RES_LINE_ALMOST_DONE);
             p++;
             s = S.RES_LINE_ALMOST_DONE;
             continue;
           }
           if (c === 10) {
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p + 1, S.HEADERS_START);
             p++;
             if (this.lenient(LENIENT_OPTIONAL_CR_BEFORE_LF)) {
@@ -1167,7 +1179,7 @@ export class LLHTTP {
             return this.fail(Err.INVALID_HEADER_TOKEN, 'Invalid header field char', p);
           }
           if (c === 58) return this.fail(Err.INVALID_HEADER_TOKEN, 'Invalid header token', p);
-          this.spanStart(Span.HEADER_FIELD, p);
+          this.spanStart(Span.HEADER_FIELD, data, p);
           s = S.HEADER_FIELD;
           continue;
 
@@ -1196,12 +1208,12 @@ export class LLHTTP {
               s = S.HEADER_FIELD_COLON_DISCARD_WS;
               continue;
             }
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p + 1, S.ERROR);
             return this.fail(Err.INVALID_HEADER_TOKEN, 'Invalid header field char', p + 1);
           }
           if (c === 58) {
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p + 1, S.HEADER_FIELD_COMPLETE);
             p++;
             s = S.HEADER_FIELD_COMPLETE;
@@ -1228,7 +1240,7 @@ export class LLHTTP {
             continue;
           }
           if (c === 58) {
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p + 1, S.HEADER_FIELD_COMPLETE);
             p++;
             s = S.HEADER_FIELD_COMPLETE;
@@ -1276,7 +1288,7 @@ export class LLHTTP {
 
         case S.HEADER_VALUE_START_SPAN:
           if (p === end) break;
-          this.spanStart(Span.HEADER_VALUE, p);
+          this.spanStart(Span.HEADER_VALUE, data, p);
           s = S.HEADER_VALUE_START;
           continue;
 
@@ -1307,8 +1319,8 @@ export class LLHTTP {
           if (this.header_state === HS_CONTENT_LENGTH) return this.fail(Err.INVALID_CONTENT_LENGTH, 'Empty Content-Length', p);
           this.setHeaderFlags();
           // empty span: the span start node needs a byte, which is here
-          this.spanStart(Span.HEADER_VALUE, p);
-          r = this.spanEnd(data, p);
+          this.spanStart(Span.HEADER_VALUE, data, p);
+          r = this.spanEnd(p);
           if (r !== 0) return this.cbFail(r, p, S.HEADER_FIELD_START);
           s = S.HEADER_FIELD_START; // on_header_value_complete is null in Node
           continue;
@@ -1322,7 +1334,7 @@ export class LLHTTP {
               continue;
             case HS_TRANSFER_ENCODING:
               if (this.flags & F_CHUNKED && this.type === TYPE_REQUEST && !this.lenient(LENIENT_TRANSFER_ENCODING)) {
-                r = this.spanEnd(data, p);
+                r = this.spanEnd(p);
                 if (r !== 0) return this.cbFail(r, p + 1, S.ERROR);
                 return this.fail(Err.INVALID_TRANSFER_ENCODING, 'Invalid `Transfer-Encoding` header value', p + 1);
               }
@@ -1371,7 +1383,7 @@ export class LLHTTP {
           }
           if (c === 44) {
             if (this.type === TYPE_REQUEST && !this.lenient(LENIENT_TRANSFER_ENCODING)) {
-              r = this.spanEnd(data, p);
+              r = this.spanEnd(p);
               if (r !== 0) return this.cbFail(r, p + 1, S.ERROR);
               return this.fail(Err.INVALID_TRANSFER_ENCODING, 'Invalid `Transfer-Encoding` header value', p + 1);
             }
@@ -1413,7 +1425,7 @@ export class LLHTTP {
           if (isDigit(c)) {
             p++;
             if (this.mulAddContentLength(10, c - 48)) {
-              r = this.spanEnd(data, p);
+              r = this.spanEnd(p);
               if (r !== 0) return this.cbFail(r, p, S.ERROR);
               return this.fail(Err.INVALID_CONTENT_LENGTH, 'Content-Length overflow', p);
             }
@@ -1434,7 +1446,7 @@ export class LLHTTP {
             s = S.HEADER_VALUE_OTHERWISE;
             continue;
           }
-          r = this.spanEnd(data, p);
+          r = this.spanEnd(p);
           if (r !== 0) return this.cbFail(r, p, S.ERROR);
           return this.fail(Err.INVALID_CONTENT_LENGTH, 'Invalid character in Content-Length', p);
 
@@ -1507,14 +1519,14 @@ export class LLHTTP {
           if (p === end) break;
           c = data[p];
           if (c === 13) {
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p + 1, S.HEADER_VALUE_ALMOST_DONE);
             p++;
             s = S.HEADER_VALUE_ALMOST_DONE;
             continue;
           }
           if (c === 10) {
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p, S.ERROR);
             if (this.lenient(LENIENT_OPTIONAL_CR_BEFORE_LF)) {
               s = S.HEADER_VALUE_ALMOST_DONE;
@@ -1526,15 +1538,11 @@ export class LLHTTP {
             s = S.HEADER_VALUE_LENIENT;
             continue;
           }
-          // In llhttp, header_value_relaxed hands a byte it does not take (only NUL can get there)
-          // back to header_value_otherwise, which sends it to header_value_relaxed again: the C
-          // parser never returns (seen with Node 26.13.0). Here that byte is an invalid header value
-          // char, as without the flag.
-          if (this.lenient(LENIENT_HEADER_VALUE_RELAXED) && RELAXED_HEADER_CHARS[c]) {
+          if (this.lenient(LENIENT_HEADER_VALUE_RELAXED)) {
             s = S.HEADER_VALUE_RELAXED;
             continue;
           }
-          r = this.spanEnd(data, p);
+          r = this.spanEnd(p);
           if (r !== 0) return this.cbFail(r, p, S.ERROR);
           return this.fail(Err.INVALID_HEADER_TOKEN, 'Invalid header value char', p);
 
@@ -1542,14 +1550,14 @@ export class LLHTTP {
           if (p === end) break;
           c = data[p];
           if (c === 13) {
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p + 1, S.HEADER_VALUE_ALMOST_DONE);
             p++;
             s = S.HEADER_VALUE_ALMOST_DONE;
             continue;
           }
           if (c === 10) {
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p, S.HEADER_VALUE_ALMOST_DONE);
             s = S.HEADER_VALUE_ALMOST_DONE;
             continue;
@@ -1558,11 +1566,18 @@ export class LLHTTP {
           continue;
 
         case S.HEADER_VALUE_RELAXED:
+          // llhttp 9.4.4: one relaxed byte, then back to the ordinary scanner; anything else (NUL:
+          // CR and LF were taken by header_value_otherwise) ends the value with an error. 9.4.3 sent
+          // that byte back to header_value_otherwise, and the C parser never returned.
           if (p === end) break;
-          while (p < end && RELAXED_HEADER_CHARS[data[p]]) p++;
-          if (p === end) break;
-          s = S.HEADER_VALUE_OTHERWISE;
-          continue;
+          if (RELAXED_HEADER_CHARS[data[p]]) {
+            p++;
+            s = S.HEADER_VALUE;
+            continue;
+          }
+          r = this.spanEnd(p);
+          if (r !== 0) return this.cbFail(r, p, S.ERROR);
+          return this.fail(Err.INVALID_HEADER_TOKEN, 'Invalid header value char', p);
 
         case S.HEADER_VALUE_ALMOST_DONE:
           if (p === end) break;
@@ -1579,7 +1594,7 @@ export class LLHTTP {
           if (c === 32 || c === 9) {
             if (!this.lenient(LENIENT_HEADERS)) return this.fail(Err.INVALID_HEADER_TOKEN, 'Unexpected whitespace after header value', p);
             if (this.header_state === HS_TRANSFER_ENCODING_CHUNKED) this.header_state = HS_GENERAL;
-            this.spanStart(Span.HEADER_VALUE, p);
+            this.spanStart(Span.HEADER_VALUE, data, p);
             s = S.HEADER_VALUE_START;
             continue;
           }
@@ -1635,7 +1650,7 @@ export class LLHTTP {
         // ---------------------------------------------------------------- bodies
         case S.BODY_IDENTITY:
           if (p === end) break;
-          this.spanStart(Span.BODY, p);
+          this.spanStart(Span.BODY, data, p);
           s = S.BODY_IDENTITY_CONSUME;
           continue;
 
@@ -1648,7 +1663,7 @@ export class LLHTTP {
             p += need;
             this.setContentLength(0);
             const next = s === S.BODY_IDENTITY_CONSUME ? S.MESSAGE_DONE : S.CHUNK_DATA_ALMOST_DONE;
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p, next);
             s = next;
             continue;
@@ -1670,7 +1685,7 @@ export class LLHTTP {
 
         case S.BODY_IDENTITY_EOF_SPAN:
           if (p === end) break;
-          this.spanStart(Span.BODY, p);
+          this.spanStart(Span.BODY, data, p);
           s = S.EOF;
           continue;
 
@@ -1776,7 +1791,7 @@ export class LLHTTP {
           if (p === end) break;
           c = data[p];
           if (c === 32 || c === 13) return this.fail(Err.STRICT, 'Invalid character in chunk extensions', p + 1);
-          this.spanStart(Span.CHUNK_EXT_NAME, p);
+          this.spanStart(Span.CHUNK_EXT_NAME, data, p);
           s = S.CHUNK_EXTENSION_NAME;
           continue;
 
@@ -1788,7 +1803,7 @@ export class LLHTTP {
             continue;
           }
           if (c === 61) {
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p + 1, S.CHUNK_EXTENSION_VALUE_START);
             p++;
             s = S.CHUNK_EXTENSION_VALUE_START;
@@ -1796,14 +1811,14 @@ export class LLHTTP {
           }
           if (c === 59 || c === 13) {
             const next = c === 59 ? S.CHUNK_EXTENSIONS : S.CHUNK_SIZE_ALMOST_DONE;
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p + 1, next);
             p++;
             s = next;
             continue;
           }
           if (c === 10) {
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p, S.ERROR);
             if (this.lenient(LENIENT_OPTIONAL_CR_BEFORE_LF)) {
               s = S.CHUNK_SIZE_ALMOST_DONE;
@@ -1811,13 +1826,13 @@ export class LLHTTP {
             }
             return this.fail(Err.CR_EXPECTED, 'Missing expected CR after chunk extension name', p);
           }
-          r = this.spanEnd(data, p);
+          r = this.spanEnd(p);
           if (r !== 0) return this.cbFail(r, p + 1, S.ERROR);
           return this.fail(Err.STRICT, 'Invalid character in chunk extensions name', p + 1);
 
         case S.CHUNK_EXTENSION_VALUE_START:
           if (p === end) break;
-          this.spanStart(Span.CHUNK_EXT_VALUE, p);
+          this.spanStart(Span.CHUNK_EXT_VALUE, data, p);
           s = S.CHUNK_EXTENSION_VALUE;
           continue;
 
@@ -1835,14 +1850,14 @@ export class LLHTTP {
           }
           if (c === 59 || c === 13) {
             const next = c === 59 ? S.CHUNK_EXTENSIONS : S.CHUNK_SIZE_ALMOST_DONE;
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p + 1, next);
             p++;
             s = next;
             continue;
           }
           if (c === 10) {
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p, S.ERROR);
             if (this.lenient(LENIENT_OPTIONAL_CR_BEFORE_LF)) {
               s = S.CHUNK_SIZE_ALMOST_DONE;
@@ -1850,7 +1865,7 @@ export class LLHTTP {
             }
             return this.fail(Err.CR_EXPECTED, 'Missing expected CR after chunk extension value', p);
           }
-          r = this.spanEnd(data, p);
+          r = this.spanEnd(p);
           if (r !== 0) return this.cbFail(r, p + 1, S.ERROR);
           return this.fail(Err.STRICT, 'Invalid character in chunk extensions value', p + 1);
 
@@ -1863,7 +1878,7 @@ export class LLHTTP {
           }
           if (c === 34) {
             p++;
-            r = this.spanEnd(data, p);
+            r = this.spanEnd(p);
             if (r !== 0) return this.cbFail(r, p, S.CHUNK_EXTENSION_QUOTED_VALUE_DONE);
             s = S.CHUNK_EXTENSION_QUOTED_VALUE_DONE;
             continue;
@@ -1873,7 +1888,7 @@ export class LLHTTP {
             s = S.CHUNK_EXTENSION_QUOTED_VALUE_QUOTED_PAIR;
             continue;
           }
-          r = this.spanEnd(data, p);
+          r = this.spanEnd(p);
           if (r !== 0) return this.cbFail(r, p + 1, S.ERROR);
           return this.fail(Err.STRICT, 'Invalid character in chunk extensions quoted value', p + 1);
 
@@ -1884,7 +1899,7 @@ export class LLHTTP {
             s = S.CHUNK_EXTENSION_QUOTED_VALUE;
             continue;
           }
-          r = this.spanEnd(data, p);
+          r = this.spanEnd(p);
           if (r !== 0) return this.cbFail(r, p + 1, S.ERROR);
           return this.fail(Err.STRICT, 'Invalid quoted-pair in chunk extensions quoted value', p + 1);
 
@@ -1940,7 +1955,7 @@ export class LLHTTP {
 
         case S.CHUNK_DATA:
           if (p === end) break;
-          this.spanStart(Span.BODY, p);
+          this.spanStart(Span.BODY, data, p);
           s = S.CHUNK_DATA_CONSUME;
           continue;
 
@@ -2064,17 +2079,19 @@ export class LLHTTP {
 
   /**
    * The url-terminating peeks shared by server/query/fragment nodes (' ', CR, LF): ends the url
-   * span. Returns 0 to continue at `this.current`, a positive error, or -1 if `c` is none of them.
+   * span. Returns 0 to continue at `this.urlNext`, a positive error, or -1 if `c` is none of them.
+   * (`current` only changes when run() returns, as llparse's `_current`: an execute() from inside a
+   * callback starts where the outer one did.)
    */
-  private urlEnd(data: Uint8Array, p: number, c: number): number {
+  private urlEnd(p: number, c: number): number {
     let next: S;
     if (c === 32) next = S.URL_SKIP_TO_HTTP;
     else if (c === 13) next = S.URL_SKIP_LF_TO_HTTP09;
     else if (c === 10) next = S.URL_SKIP_TO_HTTP09;
     else return -1;
-    const r = this.spanEnd(data, p);
+    const r = this.spanEnd(p);
     if (r !== 0) return this.cbFail(r, p, next);
-    this.current = next;
+    this.urlNext = next;
     return 0;
   }
 }
